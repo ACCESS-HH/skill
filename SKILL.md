@@ -1,47 +1,54 @@
 ---
-name: statistical-analysis
+name: scientific-visualization
 description: >-
-  Use when a task asks for statistical analysis or interpretation of research data:
-  descriptive statistics, hypothesis tests, assumption checks, effect sizes,
-  confidence intervals, correlation, regression, categorical association,
-  multiple comparisons, and reproducible result/report evidence. Reads CSV/TSV/
-  JSON/SQLite inputs and produces result.json plus analysis, assumption,
-  coefficient and post-hoc tables, figures, and logs. 适用于科研数据的描述统计、
-  推断统计、效应量与置信区间、回归、相关、列联表、多重比较和结果解释。
+  Use when a research task asks for publication-oriented data visualization:
+  choosing a chart for the data/structure, mapping variables to position, length,
+  colour, shape, size or facets, adding units and error-bar definitions, reporting
+  sample sizes and statistical annotations, writing standalone captions, checking
+  colour-vision/grayscale accessibility, and exporting vector or >=300 dpi figures.
+  Reads CSV/TSV/JSON/Excel/SQLite inputs and produces figure files, a reproducible
+  plan, plotting data/code, captions, result.json and verification evidence.
+  适用于科研数据的图表选型、视觉编码、标注与图注、可读性检查、发表级导出和可复核证据。
 ---
 
-# 统计分析与结果解读
+# Figure Forge — 科研数据可视化
 
-本 Skill 把「真实科研数据 → 可复跑统计计划 → 假设检查 → 推断/效应量/区间 → 结果解释与证据」串成一条可核查的流程。核心引擎是 `scripts/stats_analysis.py`（pandas/numpy；若环境有 SciPy，会使用 Shapiro-Wilk/Tukey 等精确实现，无 SciPy 时使用内置分布函数和公开的近似/替代方法，并在结果中标注）。
+把「原始数据 → 数据口径 → 图表选择 → 视觉编码 → 标注/图注 → 发表级导出 → 可复核证据」做成一条可执行流程。核心引擎：`scripts/figure_forge.py`（matplotlib + pandas/numpy；统计/数据清洗复用 `scripts/stat_core.py`）。
 
-**适用**：CSV/TSV/JSON/Excel/SQLite 表格的描述统计、组间比较、配对比较、相关、线性回归、列联表、效应量、置信区间、多重比较和科研解释。  
-**不适用**：替代实验设计/因果识别、凭空补数据、把观察性关联写成因果、伪造软件状态或统计显著。
+**适用**：CSV/TSV/JSON/Excel/SQLite 表格的柱/箱/小提琴/散点/折线/直方图/ECDF/相关热图/一般热图/堆叠柱/配对图；分组比较、分布、相关、时间趋势、构成；期刊/报告规格导出；图注与统计标注。
+**不适用**：实验设计、因果推断、复杂混合模型/生存分析、图像/显微照片排版、三维建模、互动仪表盘、论文全文写作。遇到这类任务应明确边界，不要用近似图冒充完整结果。
 
 ## 不可违反的规则
 
-1. **先读题面、字段语义、数据字典和输出契约，再选方法。** 说明分组/配对/时间结构、单位、样本量、缺失机制和允许的结论边界。不要看到两列数值就直接套 t 检验。
-2. **不插补。** 引擎对每个分析使用其变量上的完整观测；缺失/无效值保留在数据质量报告和审计中，并记录每次分析排除了多少行。除非题面明确要求且说明了方法，不填补、不删除。
-3. **先检查假设，再决定参数/非参数方法。** 至少检查分布（Shapiro-Wilk；无 SciPy 时 Jarque-Bera）、方差齐性（Levene/Brown-Forsythe、Bartlett）和设计结构（独立/配对、组数、样本量）。假设不满足时选择 Welch/非参数/稳健方法，并把假设结果留在结果中。
-4. **p 值不够。** 每个关键比较必须同时报告：样本量、效应量、效应量的 95% CI（或可解释的区间）、检验统计量/自由度、p 值和检验方向。区间解释为估计的不确定性，不是个体取值范围。
-5. **多重比较必须交代。** 多组事后比较、多个相关/多个终点要使用 Holm/BH 等校正（默认 Holm），同时保留 raw p 和 adjusted p。不要通过反复换方法凑显著性。
-6. **统计显著 ≠ 实际重要，更不是因果。** 结果解释要说明效应量大小、区间宽度、设计限制和残余不确定性；观察性数据不能写“导致”。
-7. **保留可复现证据。** 保存 plan、数据来源/哈希、清洗规则、每个分析的 n/排除行数、统计表、代码/引擎版本、运行日志和结果校验；不得手改报告数字使其与输出不一致。
-8. **不提交预制答案。** 只用实际输入文件计算；案例没给的数据/软件状态不编造；失败/不适用时输出诚实 partial/failed 和可人工接管位置。
+1. **先读题面、数据字典、字段语义、单位和 `output_contract`，再选图。** 不要看到数值列就默认柱状图；先确认数据类型（连续/分类/时间/多变量）、观测单位、独立/配对/重复结构、比较目的（分布、比较、相关、趋势、构成）和可用的图表要求。
+2. **图型必须匹配数据结构。** 无序分类比较不用饼图；时间趋势不用并列柱；连续分布不用只有均值柱；多变量关系优先散点/热图；分类过多拆面板或合并，不要硬塞。参考 `references/chart_selection.md`。
+3. **不插补、不静默删除。** `figure_forge` 只在数据准备阶段标记缺失、重复和异常；每个 panel 按自身变量完整个案处理并记录排除行数。不得用 0/均值填补缺失，不得未说明就删除重复/异常。
+4. **图上的每个视觉元素必须对应源数据。** 位置、长度、颜色、形状、大小、分面映射必须在 `result.json` 的 `encodings`/`figure_data`/`figure_map` 中可追溯。不得手改导出图或图注数字使其与结果不一致。
+5. **标注必须完整。** 每个数值坐标轴有变量名和单位或显式“无量纲”；有图例/色标；误差线写清 SD/SEM/95% CI/IQR；多组比较写清 n、检验方法、校正方法；多个 panel 有 A/B/C 面板编号。图注必须可脱离正文读懂。
+6. **统计标注不能编造。** 只有计划启用 `significance` 时才添加；使用声明的方法、原始/校正 p 值和假设检查。显著性不是实际重要性，也不是因果证明；观察性图写关联，不写因果。
+7. **可读性与可访问性。** 默认使用 Okabe–Ito 等色觉友好配色，并用形状/线型/图案作为第二编码；检查灰度亮度和色觉模拟差异。字体缺失、中文缺字、类别过多必须报告，不能假装渲染成功。
+8. **发表级导出。** 目标为矢量（SVG/PDF）或 ≥300 dpi 位图；物理尺寸（mm）、字体嵌入/转曲、中文字体、字号下限、面板编号、白底和边距要符合目标。默认主题见 `references/journal_export.md`。
+9. **保留可复现证据。** 输出包括 plan、源数据快照、清洗表、图数据表、绘图代码、图注、结果、校验与日志。不得只给“建议使用什么图”的文字而不生成图。
+10. **诚实处理失败。** 数据缺失、样本不足、零方差、非法 log 轴、字体缺失、导出失败、SQLite 查询失败、输出契约缺字段/文件都要明确说明；无法完成时输出 partial/failed 和失败原因，不伪造图像或数值。
 
 ## 目录
 
 | 路径 | 用途 |
 |---|---|
-| `scripts/stats_analysis.py` | 数据/数据库探查、分析执行、报告和验证 |
-| `references/analysis_plan_schema.md` | plan.json 完整字段、支持的检验、输出契约适配 |
-| `references/method_selection.md` | 方法选择决策树、假设、效应量、CI、常见误用 |
-| `references/reporting_checklist.md` | 结果解释和交付前自查清单 |
-| `references/output_contract_template.md` | result.json/输出字段与 `result_extra` 示例 |
-| `examples/` | 公开 Iris 数据的**示例**（明确非正式案例） |
+| `scripts/figure_forge.py` | 主引擎：inspect / suggest / run / verify / themes |
+| `scripts/stat_core.py` | 已验证的数据读取、清洗、正态/方差检查、检验和多重比较核心 |
+| `references/figure_plan_schema.md` | figure plan 全部字段、图表类型、来源和契约适配 |
+| `references/chart_selection.md` | 图型选择决策树、编码原则、常见误用 |
+| `references/encoding_accessibility.md` | 位置/长度/颜色/形状/大小/分面、色盲/灰度与 QA |
+| `references/caption_statistics.md` | 误差线定义、n、检验、显著性标记和图注模板 |
+| `references/journal_export.md` | 主题、栏宽、dpi、字体、SVG/PDF/PNG、中文字体 |
+| `references/qa_checklist.md` | 交付前逐项自查 |
+| `references/output_contract_template.md` | result.json 字段、别名、输出契约适配 |
+| `examples/` | 公开 Iris 多面板示例（明确标注非正式案例）；输入、计划、实际输出和代码 |
 
-依赖：Python 3.10+、pandas、numpy。SciPy/Statsmodels 可选；Excel 需要 openpyxl。提交的脚本不依赖私有文件或作者机器路径。
+依赖：Python 3.10+、pandas、numpy、matplotlib；SciPy 可选（用于精确检验/Shapiro/Levene，缺失时有 `stat_core` 回退并标注）；Pillow 可选（JPEG/TIFF 和图像检查）；openpyxl 可选（xlsx）。运行时环境通常由 `scientific-python` 提供 matplotlib/SciPy。
 
-## 快速开始（官方运行环境）
+## 快速开始（运行时路径）
 
 ```bash
 SKILL_DIR=/skills/weekly-skill
@@ -49,99 +56,108 @@ WORK=/app/work
 OUT=/app/output
 mkdir -p "$WORK" "$OUT"
 
-# 1) 读取 case.json，发现 CSV/JSON/SQLite、表结构和输出契约候选
-python3 "$SKILL_DIR/scripts/stats_analysis.py" inspect \
+# 1) 读 /input/case.json、task.md、数据/字典/输出契约候选
+python3 "$SKILL_DIR/scripts/figure_forge.py" inspect \
   --case /input/case.json --work "$WORK"
 
-# 2) 阅读 /input/task.md、case.json、数据字典、输出契约，写分析计划
-#    可复制 examples/plan.json 后修改变量、设计与输出契约
-#    plan 的 source 指向实际数据文件或 SQLite 查询
+# 2) 可选：用启发式生成“待复核草稿计划”，不会自动当成最终答案
+python3 "$SKILL_DIR/scripts/figure_forge.py" suggest \
+  --case /input/case.json --work "$WORK" --plan-out "$WORK/suggested_plan.json"
 
-# 3) 执行所有分析并生成结果/证据
-python3 "$SKILL_DIR/scripts/stats_analysis.py" run \
-  --case /input/case.json --plan "$WORK/analysis_plan.json" \
+# 3) 阅读输入和输出契约，按题目/数据字典写/修改 figure plan
+#    （字段见 references/figure_plan_schema.md 和 examples/plan.json）
+
+# 4) 生成图、图注、结果、数据/代码/校验
+python3 "$SKILL_DIR/scripts/figure_forge.py" run \
+  --case /input/case.json --plan "$WORK/figure_plan.json" \
   --out "$OUT" --work "$WORK"
 
-# 4) 重验输出/哈希/契约
-python3 "$SKILL_DIR/scripts/stats_analysis.py" verify \
+# 5) 重新核对导出图、图注、哈希和契约
+python3 "$SKILL_DIR/scripts/figure_forge.py" verify \
   --result "$OUT/result.json" --out "$WORK/verification_recheck.json"
 ```
 
-运行 `run` 后先看终端输出的 `status`、失败的 analysis 和 `CHECK FAILED`。不要只因为程序退出或生成了 `result.json` 就认为分析完成。
+`run` 后必须检查终端输出的 `status` 和所有 `CHECK FAILED`。`result.json` 存在不代表完成：`status` 为 `completed` 才表示所有声明的图、文件和内部验证通过；`partial`/`failed` 要如实保留。
 
-## 执行步骤
+## 运行步骤
 
-### 1. 读输入与契约
+### 1. inspect：确认真实输入与边界
 
-必读 `/input/case.json`、`/input/task.md`，如存在 `environment/resources.yaml` 也读。用 `inspect` 确认：
+用 `inspect` 看：
 
-- 实际数据文件/内嵌 JSON 表/SQLite 表结构与行数；
-- `case_id`、`output_contract` 的必需文件和字段；
-- 数据字典中的字段语义、单位、缺失码、主键/批次/受试者/时间结构；
-- 本案例真正问的统计问题（描述？比较？相关？回归？分类关联？配对？）。
+- `/input/case.json` 的 `case_id`、任务文本、输出契约（required fields/files）和字段字典；
+- `task.md` 的要求、题目目标期刊/报告约束、图表要素；
+- CSV/TSV/JSON/Excel 的真实列名、类型、缺失和行数；SQLite 的表、字段、行数和只读查询；
+- 是否存在 `environment/resources.yaml`，以及本地无法下载的固定数据（如实记录，不编造数据或软件状态）。
 
-`inspect` 写出 `$WORK/case_profile.json`。若 CSV 有重复列名、SQLite 有保留字（如 `group`），查询/引用时按实际 schema 加引号；不要让程序“猜”字段。
+`inspect` 写 `$WORK/case_profile.json`。不要在未查看数据字典的情况下猜单位、分组含义或缺失码。
 
-### 2. 写分析计划
+### 2. 选择图型与视觉编码
 
-每个分析指定 `type`、变量、设计、方法和校正。不要一次性对全表跑所有检验；只回答问题需要的分析。示例：
+先写清图要回答的问题，再选图。最低限度在 plan 里的 `rationale` 或 `question` 中说明：
+
+- 为什么选这个图（分布/比较/相关/趋势/构成/多变量）；
+- 为什么不选看起来顺手的替代（如无序分类不用饼图、小样本不用只显示均值柱、有配对结构不拆成独立两组）；
+- x/y/hue/size/分面各编码什么，误差线是什么，显著性检验是什么；
+- 目标读者/期刊规格（栏宽、字体、矢量或位图、dpi）。
+
+`references/chart_selection.md` 与 `references/encoding_accessibility.md` 有决策表。`suggest` 只是基于变量类型和任务关键词的草稿，必须人工/Agent 复核。
+
+### 3. 写 figure plan
+
+最小 plan 见 `references/figure_plan_schema.md` 和 `examples/plan.json`。支持的数据来源：
 
 ```json
-{
-  "schema_version": "stats-analysis-plan/1",
-  "case_id": "CASE-ID",
-  "source": {"path": "data.csv"},
-  "data_prep": {
-    "missing_tokens": ["", "NA", "N/A", "NaN", "-999"],
-    "duplicates": {"action": "flag"},
-    "outliers": {"action": "flag", "method": "iqr", "threshold": 1.5}
-  },
-  "analyses": [
-    {"id": "D1", "type": "describe", "variables": ["y"], "group_by": ["group"]},
-    {"id": "C1", "type": "compare", "outcome": "y", "group": "group",
-     "design": "independent", "method": "auto", "correction": "holm"},
-    {"id": "R1", "type": "regress", "outcome": "y", "predictors": ["x", "group"],
-     "categorical": ["group"], "robust": "HC3"}
-  ]
-}
+{"source": {"path": "data.csv"}}
+{"source": {"kind": "sqlite", "path": "study.sqlite", "query": "SELECT \"group\", y, x FROM measurements"}}
+{"source": {"kind": "case_json", "json_path": "data.rows"}}
 ```
 
-支持 `describe` / `compare` / `correlate` / `regress` / `crosstab`。详细字段和所有方法见 `references/analysis_plan_schema.md`。
+`query` 只允许只读 SELECT/WITH；SQLite 字段名是 SQL 标识符，保留字加双引号。实际数据/字典优先于计划里的猜测。用 `labels` 明确变量名与单位；单位未知时保留 `unit` 缺省并看 `unit_unknown` 警告，不要编造。
 
-### 3. 按设计选择方法
+### 4. 运行与解释
 
-- **两组独立**：先检查各组分布和方差齐性。都近似正态且方差齐 → Student t；方差不齐 → Welch t；小样本且明显非正态 → Mann-Whitney。auto 会按此选择；工单指定方法时可显式覆盖。
-- **多组独立**：都近似正态且方差齐 → 单因素 ANOVA；方差不齐但近似正态 → Welch ANOVA；非正态/小样本 → Kruskal-Wallis。显著后做事后比较并校正。
-- **配对**：对差值检查分布；近似正态 → 配对 t；否则 Wilcoxon。`paired_by` 要给出真实受试者/配对标识。
-- **相关**：近似双变量正态 → Pearson；否则 Spearman。报告 r/rho、n、CI、raw 和 adjusted p。
-- **回归**：根据设计指定 outcome/predictors/covariates；分类预测变量会做哑变量。报告 R²/adj R²、整体 F、系数与 CI、VIF、残差诊断、HC3 稳健区间（如指定）。不要用回归系数暗示因果。
-- **列联表**：检查期望频数；稀疏 2×2 优先 Fisher exact；报告 Cramér's V 和适用的 OR/CI。
+`run` 会：
 
-所有自动选择的假设检查、p 值、效应量和 CI 都会进入 `assumption_checks.csv`、`analysis_results.csv`、`posthoc.csv`、`coefficients.csv` 和 `result.json`。
+- 加载并审计数据（不插补；重复/异常只标记，除非 plan 明确触发动作）；
+- 按 panel 做完整个案，记录每图/每 panel 的 `n_used`、`n_excluded`；
+- 生成 SVG/PDF/PNG/JPEG/TIFF 中请求的格式、物理尺寸、dpi、字体和主题；
+- 生成图注、`figure_data/`、`figure_map/`、`source_snapshot.csv`、`cleaned_data.csv`、`figure_plan.json`；
+- 复制引擎和可移植 plan 到 `code/`，写 `reproduce.py`，可重新生成图；
+- 写 `result.json`、`report.md`、`captions.md`、`data_quality.json`、`verification.json`、`run.log`。
 
-### 4. 解释与报告
+详细字段和限制见 `references/`。图注自动生成时包含 panel 描述、n、误差定义、统计方法/阈值、数据来源、重复/异常标记和无插补声明；如果提供 `caption.text`，该文本优先，但仍会补上数据来源/无插补等基本信息（除非已包含）。
 
-- `result.json` 是主结果；`report.md` 是人读版本。必须区分统计显著与实际意义，说明效应量大小、CI 宽度、样本量和设计限制。
-- 对观察性数据写“associated with / evidence of a difference”，不要写“causes / proves”。
-- 报告每个分析的实际 n；缺失/重复/异常的处理和排除数量不能藏在脚注里。
-- 若自动选择的是 Welch/Kruskal/非参数方法，解释为什么，以及参数方法的假设为何不满足。
-- 如果 `output_contract` 要求额外顶层字段，在 plan 里用 `result_extra`（支持 `{{summary.rows_after_prep}}` 等占位符）或 `result_template_path`；不要手改报告绕过检查。
+### 5. 输出契约适配
 
-### 5. 失败与边界
+若案例的 `output_contract` 要求额外字段/文件：
 
-- **样本量不足/零方差/全列缺失**：该分析应失败或标记为不可估计；不要把 p 值写出来，也不要用均值填缺失。
-- **多重比较**：默认 Holm；若题面指定 FDR/Tukey，按题面执行并说明。不要只在显著时校正。
-- **SQLite 失败**：保留查询语句、schema、错误和退出状态；只允许只读 SELECT/WITH；不猜表结构。
-- **SciPy 不可用**：引擎仍会运行，但会在 `provenance.scipy_available` 和相关假设检验中标注回退方法；解释时说明。
-- **输出契约要求额外文件/字段**：可在 plan.outputs 改文件名；额外文件生成后重跑 `run`，让验证/契约检查覆盖它们。`verification_passed=false` 时结果只能是 `partial`/`failed`。
+- 先看 `inspect` 的 `output_contract` 和 `required_fields`/`required_files`；
+- plan 里用 `result_extra` 映射字段（支持 `{{summary...}}` 占位符）、`result_template_path` 提供模板；必需的图文件名用 `figures[].filename`/`export.formats`；
+- 引擎会检查合同，缺字段/文件会把状态标为 partial 并加入 `contract_gaps`/`uncertainties`；
+- 不要把 `result.json` 手改后再提交；修正 plan 后重跑并重新验证。
+
+### 6. verify 与失败处理
+
+`verify` 会重查 manifest 哈希、图像 dpi/尺寸、SVG/PDF 头、PDF 字体嵌入、图注、标签、显著性 p 值和输出契约。失败时要定位具体 panel 并修正；无法在预算内修正时保留 partial 并说明。
+
+常见情况：
+
+- **样本不足/零方差/全缺失**：panel 失败或统计检验不可估计；不要输出伪造结果。
+- **类别过多**：拆成多 panel 或合并；避免一张图硬塞超过约 8 个颜色系列。
+- **log 轴有非正值**：报错，不要截断/改数据回避。
+- **中文/CJK 缺字体**：引擎会警告并尝试已安装中文字体；没有时必须在结果/报告中标注，不能假称字体正确。
+- **SQLite 查询失败**：保留 SQL、schema 错误和退出状态；不猜表结构。
+- **导出格式/字体/权限失败**：保留错误、重试或降级为可用矢量格式，并如实记录。
+- **matplotlib 缺失**：运行环境不满足 Skill 依赖；不要编造图像文件。
 
 ## 结束前自查
 
-1. 每个分析都有 n、方法、统计量/df、p、效应量、CI、假设/限制；
-2. 多组/多个比较有 raw 与 adjusted p，校正方法明确；
-3. 没有插补；排除行数已记录；
-4. `result.json`、`report.md`、`analysis_results.csv`、`assumption_checks.csv`、`coefficients.csv`、`posthoc.csv`、`data_quality.json`、`verification.json` 存在且内部一致；
-5. `result.json.case_id` 与 `output_contract` 必需字段齐全；无未解析 `{{...}}` 占位符；
-6. 结论没有超出数据设计（尤其是横断面/观察性数据）。
+1. 每张图是否回答题目、图型是否适合数据类型/结构，并在 plan 中写明理由；
+2. 每个数值轴有变量名和单位或缺省声明，每个系列有图例，色标有标签和范围；
+3. 误差线定义、n、统计方法、多重比较、p 阈值、样本排除都进入图注/结果；
+4. 面板编号、字号、字体、灰度/色盲冗余和导出 dpi/尺寸通过检查；
+5. 原始快照、清洗表、绘图数据、plan、代码、图注、结果和校验齐全且内部一致；
+6. 没有伪造数值、没有插补、没有把观察性关联写成因果、没有把示例当官方隐藏案例。
 
-案例要求的额外图表/数据库查询结果应保留在同一输出目录，并在计划/报告中说明来源；不得用预制答案冒充实际运行。
+所有长内容在 `references/`；运行前优先读你要改的那几个字段，不要只依赖一份摘要。

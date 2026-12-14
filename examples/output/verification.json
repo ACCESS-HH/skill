@@ -1,95 +1,131 @@
 {
-  "schema_version": "stats-analysis-verification/1",
-  "case_id": "EXAMPLE-IRIS-001",
+  "schema_version": "research-figure-verification/1",
+  "case_id": "EXAMPLE-IRIS-VIZ-001",
   "result_path": "result.json",
-  "result_sha256": "abe2db7a5dea931b359089339da98cbfdaad22b624d5031ac27ea99ec3308b6d",
+  "result_sha256": "63a6ea90018df4984e390ef6d3cb570dd2e498d7543a105c75ab945e28e493c9",
   "passed": true,
   "checks": [
     {
       "id": "case_id",
-      "description": "result has a case identifier",
       "passed": true,
-      "detail": "EXAMPLE-IRIS-001"
+      "detail": "EXAMPLE-IRIS-VIZ-001"
     },
     {
-      "id": "analyses_present",
-      "description": "at least one analysis completed",
+      "id": "figures_present",
       "passed": true,
-      "detail": "2/2 completed"
+      "detail": "1 figures"
     },
     {
-      "id": "all_analyses_completed",
-      "description": "no declared analysis failed",
+      "id": "figures_completed",
       "passed": true,
-      "detail": "2 completed, 0 failed"
+      "detail": "completed=1/1"
     },
     {
-      "id": "p_value_range",
-      "description": "all reported primary/testing p-values are in [0,1]",
+      "id": "panels_completed",
       "passed": true,
-      "detail": "7 p-values checked"
+      "detail": "completed=4/4"
     },
     {
-      "id": "confidence_intervals",
-      "description": "reported 95% CIs contain their point estimates",
+      "id": "figure_files:Figure1",
       "passed": true,
-      "detail": "checked effect sizes and estimates"
+      "detail": "formats=['svg']; files=['svg']; missing_formats=[]; missing_files=[]"
     },
     {
-      "id": "contract_fields",
-      "description": "required output_contract result fields are present",
+      "id": "svg_header:Figure1",
       "passed": true,
-      "detail": "none"
+      "detail": "SVG XML header"
     },
     {
-      "id": "file:analysis_results",
-      "description": "output artifact exists",
+      "id": "figure_data:Figure1",
       "passed": true,
-      "detail": "analysis_results.csv"
+      "detail": "figure_data/Figure1.csv"
     },
     {
-      "id": "file:assumption_checks",
-      "description": "output artifact exists",
+      "id": "caption:Figure1",
       "passed": true,
-      "detail": "assumption_checks.csv"
+      "detail": "1614 chars"
     },
     {
-      "id": "file:coefficients",
-      "description": "output artifact exists",
+      "id": "axis_labels:Figure1",
       "passed": true,
-      "detail": "coefficients.csv"
+      "detail": "x/y labels present"
     },
     {
-      "id": "file:posthoc",
-      "description": "output artifact exists",
+      "id": "p_values:Figure1",
       "passed": true,
-      "detail": "posthoc.csv"
+      "detail": "all reported p-values in [0,1]"
     },
     {
-      "id": "file:data_quality",
-      "description": "output artifact exists",
+      "id": "accessibility:Figure1:grayscale_redundancy",
+      "passed": true,
+      "detail": "min luminance difference=0.011151261426000758; redundant=True"
+    },
+    {
+      "id": "accessibility:Figure1:colorvision_redundancy",
+      "passed": true,
+      "detail": "min simulated CVD ΔE=16.053458794788227; redundant=True"
+    },
+    {
+      "id": "file:captions.md",
+      "passed": true,
+      "detail": "captions.md"
+    },
+    {
+      "id": "file:figure_plan.json",
+      "passed": true,
+      "detail": "figure_plan.json"
+    },
+    {
+      "id": "file:data_quality.json",
       "passed": true,
       "detail": "data_quality.json"
     },
     {
-      "id": "file:cleaned_data",
-      "description": "output artifact exists",
+      "id": "file:source_snapshot.csv",
+      "passed": true,
+      "detail": "source_snapshot.csv"
+    },
+    {
+      "id": "file:cleaned_data.csv",
       "passed": true,
       "detail": "cleaned_data.csv"
     },
     {
-      "id": "contract_files",
-      "description": "files declared by output_contract exist",
+      "id": "file:code/reproduce.py",
       "passed": true,
-      "detail": "result.json, report.md, analysis_results.csv, assumption_checks.csv, cleaned_data.csv, verification.json"
+      "detail": "code/reproduce.py"
+    },
+    {
+      "id": "file:code/figure_forge.py",
+      "passed": true,
+      "detail": "code/figure_forge.py"
+    },
+    {
+      "id": "file:code/stat_core.py",
+      "passed": true,
+      "detail": "code/stat_core.py"
+    },
+    {
+      "id": "file:code/figure_plan_portable.json",
+      "passed": true,
+      "detail": "code/figure_plan_portable.json"
+    },
+    {
+      "id": "contract_fields",
+      "passed": true,
+      "detail": "all required result fields present"
+    },
+    {
+      "id": "contract_files",
+      "passed": true,
+      "detail": "required files available (late result/verification/report expected)"
     },
     {
       "id": "report_file",
-      "description": "human-readable report exists",
       "passed": true,
       "detail": "report.md"
     }
   ],
-  "checked_at_utc": "2026-12-14T10:14:42Z",
+  "checked_at_utc": "2026-12-14T11:42:13Z",
   "tool_version": "1.0.0"
 }

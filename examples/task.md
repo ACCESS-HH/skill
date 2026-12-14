@@ -1,10 +1,13 @@
-# Illustrative Iris task (public, synthetic demonstration — not an official case)
+# 示例任务（公开 Iris，非官方固定案例）
 
-Use the supplied `iris.csv` snapshot (UCI Iris, Bezdek-corrected 150-row variant).
+用提供的 `iris.csv` 制作一张面向科研报告的多面板图，要求：
 
-1. Describe `petal_length` by species, including n, mean, SD, median, IQR and a 95% confidence interval for each mean.
-2. Test whether the three species differ in `petal_length`. Check normality and variance homogeneity first; choose an appropriate method. If the omnibus test is significant, report adjusted pairwise comparisons.
-3. Report an effect size with a 95% confidence interval and explain what it does and does not mean.
-4. Preserve the code/plan, data-quality audit, assumptions, and a machine-readable `result.json`.
+1. 展示 petal_length 在三个 species 中的分布（箱线图 + 原始点 + n）；
+2. 检查组间假设并给出统计标注；若显著，使用多重比较校正；
+3. 展示 petal_length 与 sepal_length 的分组关系（散点 + 组内拟合）；
+4. 展示 petal_width 的物种分布（直方图，共享 bin）；
+5. 展示四个测量变量的相关结构（Pearson 相关热图）；
+6. 所有图有单位、图例/色标、n、面板编号；图注可独立阅读；
+7. 输出图、绘图数据、代码、plan、数据质量与验证证据。
 
-This example is for method illustration only; do not treat it as an official benchmark case.
+本示例用于演示 Figure Forge 的接口和输出；它**不是**组织方固定案例，也不是任何官方评分。
