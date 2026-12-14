@@ -1,125 +1,132 @@
-# Figure Forge — 科研数据可视化 Skill
+# Statistical Analysis Skill — 使用与方法说明
 
-版本：**1.0.0**（计划格式 `research-figure-plan/1`；结果格式 `research-figure-result/1`）
+版本：**1.0.0**（计划格式 `stats-analysis-plan/1`；结果格式 `stats-analysis-result/1`）
 
-Figure Forge 把科研数据变成**可复核、可发表的图件**：先审计数据口径，再根据数据类型/分析目的选择图型，显式定义视觉编码、颜色/形状/图案、误差线和统计标注，生成可独立阅读的图注，检查色觉/灰度可读性，并按目标主题输出 SVG/PDF/≥300 dpi PNG。输出同时保留 plan、源数据快照、绘图数据表、代码和验证，便于他人逐元素复算。
+这是一个供 Agent 调用的「统计分析与结果解读」Skill。它把科研数据处理成**显式计划 → 数据/假设检查 → 选择检验 → 效应量与置信区间 → 结果解释 → 机械验证**的可复跑流程，重点避免以下常见错误：
 
-## 1. 为什么不是“画张图”
+- 看到两列数值就直接套 t 检验，不检查独立/配对结构、正态性和方差齐性；
+- 把缺失当 0、把重复当新增样本、把异常值直接删除；
+- 只报 p 值，不报效应量、置信区间和实际意义；
+- 多组/多个终点不校正，通过反复换方法凑显著；
+- 报告数字与 `result.json`/代码输出不一致，无法复跑。
 
-常见失败包括：把无序分类比较画成饼图；时间序列用并列柱；截断柱图基线；对数轴当线性读；颜色在灰度/色觉障碍下不可分；只写“p<0.05”却不说明检验/误差线/n；图注脱离正文读不懂；导出分辨率低、中文缺字；代码/数据/结果不一致。Figure Forge 把这些问题变成显式字段和自动检查。
-
-适用：CSV/TSV/JSON/Excel/SQLite 表格的分布、组间比较、相关、趋势、构成、多面板和期刊/报告导出。  
-不适用：显微图像排版、三维建模、交互仪表盘、复杂纵向/混合模型、实验设计或因果推断。
-
-## 2. 目录
+## 1. 文件结构
 
 ```text
 ├── SKILL.md                         # Agent 入口
 ├── README.md                        # 本文件
 ├── SUBMISSION.md                    # 好任务 / 好作品 / 好效果
-├── requirements.txt
+├── requirements.txt                 # pandas/numpy 必需，SciPy/Excel 可选
 ├── scripts/
-│   ├── figure_forge.py              # 主引擎
-│   └── stat_core.py                 # 复用已验证的数据/统计核心
+│   └── stats_analysis.py            # 数据/数据库探查、分析、报告、验证
 ├── references/
-│   ├── figure_plan_schema.md
-│   ├── chart_selection.md
-│   ├── encoding_accessibility.md
-│   ├── caption_statistics.md
-│   ├── journal_export.md
-│   ├── qa_checklist.md
-│   └── output_contract_template.md
+│   ├── analysis_plan_schema.md      # plan 全部字段
+│   ├── method_selection.md          # 方法决策树/假设/效应量/解释
+│   ├── reporting_checklist.md       # 交付前自查
+│   └── output_contract_template.md  # result.json 与契约适配
 └── examples/
-    ├── case.json / task.md / iris.csv / plan.json
     ├── README.md
-    └── output/                      # 实际生成的示例（4 panel、SVG、代码、图注、校验）
+    ├── case.json / task.md / iris.csv / plan.json
+    └── output/                      # 实际运行生成的示例输出
 ```
 
-## 3. 安装与依赖
+## 2. 依赖与安装
+
+- Python 3.10+
+- **pandas、numpy**（必需）
+- 可选：**scipy**（获得 Shapiro-Wilk、精确 Tukey 等；无 SciPy 时引擎使用内置 t/F/χ² 分布函数和 Jarque-Bera/Levene 替代，并在结果中标注回退）
+- 可选：openpyxl（.xlsx 输入）
+- 无网络请求、无随机未记录性；bootstrap 固定 seed `20261214`。
 
 ```bash
-python3 -m pip install pandas numpy matplotlib
+python3 -m pip install pandas numpy
 # 可选：
-python3 -m pip install scipy pillow openpyxl
+python3 -m pip install scipy openpyxl
 ```
 
-- Python 3.10+。
-- `matplotlib`、`pandas`、`numpy` 必需；`scipy` 用于精确 Shapiro/Levene/检验，缺失时 `stat_core` 有回退并标注；Pillow 用于 JPEG/TIFF 和图像检查；openpyxl 用于 xlsx。评测运行时的 `scientific-python` 资源通常已经提供 matplotlib/SciPy。
-- Skill 本身不联网；源数据/快照/代码都在本地。
+作为 Skill 使用时，把本目录安装为 `/skills/weekly-skill`（或 Skill 扫描目录）；入口为 `SKILL.md`。
 
-作为 Skill 安装时把本目录放到 `/skills/weekly-skill`，入口是 `SKILL.md`。
-
-## 4. 快速开始
+## 3. 运行方式
 
 ```bash
-# 1. 探查 /input/case.json 和输入，写 case_profile.json
-python3 scripts/figure_forge.py inspect --case /input/case.json --work /app/work
+# 探查 /input/case.json 和输入目录，写 case_profile.json
+python3 scripts/stats_analysis.py inspect --case /input/case.json --work /app/work
 
-# 2. 可选：按变量类型和任务文本生成待复核草稿（不是最终答案）
-python3 scripts/figure_forge.py suggest \
-  --case /input/case.json --work /app/work --plan-out /app/work/suggested_plan.json
-
-# 3. 复核数据字典/输出契约，写 figure_plan.json 后运行
-python3 scripts/figure_forge.py run \
-  --case /input/case.json --plan /app/work/figure_plan.json \
+# 按 case/task/契约写 analysis_plan.json 后执行
+python3 scripts/stats_analysis.py run \
+  --case /input/case.json --plan /app/work/analysis_plan.json \
   --out /app/output --work /app/work
 
-# 4. 重新检查
-python3 scripts/figure_forge.py verify --result /app/output/result.json
+# 重新核对输出/哈希/契约
+python3 scripts/stats_analysis.py verify \
+  --result /app/output/result.json --out /app/work/verification_recheck.json
 ```
 
-提示：`suggest` 只会选一个草稿图型；多 panel/具体期刊要求必须由 Agent/分析者读题后写 plan。示例 plan 在 `examples/plan.json`。
+`run` 的输出可能为 `completed` / `partial` / `failed`。**只有所有声明的分析完成、契约字段/文件齐全、内部验证通过才是 completed。**
 
-## 5. 功能
+## 4. 输入
 
-- **数据**：CSV/TSV/JSON/Excel/SQLite；自动编码/分隔符/表结构发现；缺失、重复、异常审计；不插补。
-- **统计**：复用 `stat_core` 的 Shapiro/Levene、Student/Welch t、Mann-Whitney、ANOVA/Welch ANOVA、Kruskal-Wallis、配对/Wilcoxon、Pearson/Spearman、OLS/回归、Holm/BH/Bonferroni。图注/统计表里记录方法、p、n 和校正。
-- **图表**：bar、box、violin、scatter、line、histogram、ECDF、corr_heatmap、一般 heatmap、stacked_bar、paired；多 panel A/B/C。
-- **编码**：位置/长度/颜色/色标/形状/线型/大小/分面；误差线 SD/SE/95% CI/IQR/range；回归线；参考线；连续色标；显著性括号。
-- **可访问性**：Okabe–Ito、Paul Tol 等配色；markers/linestyles/hatches 冗余；灰度亮度差与 protanopia/deuteranopia/tritanopia 模拟的 CIELAB ΔE 检查。
-- **标注/图注**：轴标目、单位或缺省声明、图例、色标、n、统计方法、误差定义、面板说明、数据来源、重复/异常标记、无插补声明。
-- **导出**：SVG（默认文字转路径）、PDF（TrueType 子集嵌入）、PNG/JPEG/TIFF（≥300 dpi）；report/nature/science/cell/screen 主题；物理尺寸（mm）。
-- **证据**：`source_snapshot.csv`、`cleaned_data.csv`、`figure_data/`、`figure_map/`、`figure_plan.json`、`code/`（含可移植 plan 和 `reproduce.py`）、`result.json`、`captions.md`、`report.md`、`verification.json`、`run.log`。
-- **契约**：读取 `output_contract` 的 required fields/files；常见字段别名和 `result_extra` 占位符；缺少时诚实 partial。
+- `case.json`（含 case_id、任务说明、数据/字典/输出契约）和 `task.md`；
+- CSV/TSV/文本、JSON、Excel；或实际 SQLite 数据库（只读 SELECT/WITH）；
+- 数据字典中的字段语义、单位、缺失码、主键/批次/配对/时间结构。
 
-## 6. 示例：Iris 形态 2×2 多面板
+`inspect` 会输出文件清单、CSV 行/列/缺失、SQLite 表/字段/行数、`output_contract` 候选和 JSON 内嵌表候选。
 
-`examples/plan.json` 用公开 UCI Iris（150 行，Bezdek corrected；**非官方固定案例**）实际生成：
+## 5. 计划
 
-- A：petal_length × species 箱线图（原始点、n=50/组、Welch ANOVA、Holm pairwise、显著性括号）；
-- B：petal_length × sepal_length 散点图（物种颜色+形状、按组 OLS 拟合）；
-- C：petal_width × species 直方图（共享 bin、颜色+hatch+图例）；
-- D：四个测量变量的 Pearson 相关热图（-1..1 色标、数值标注、colorbar）；
-- 160×140 mm、report 主题、300 dpi、A–D 面板编号、单位、n、图注、代码、源快照、验证。
-- 结果：`status=completed`，`verification_passed=true`；Iris 示例中重复行与 sepal_width 的异常点只标记不删除；可访问性检查给出分类颜色的灰度亮度差和模拟 CVD ΔE（有 marker/hatch 冗余）。
+支持五类分析：`describe`、`compare`、`correlate`、`regress`、`crosstab`。一个计划可包含多个分析；每个分析记录自己的完整案例 n、假设检查、方法、统计量、效应量、CI、raw/调整 p 和解释。
 
-复跑：
+关键约定：
+
+- **不插补**；缺失/无效值保留在质量报告中，每个分析按自身变量 complete-case，并记录排除行数。
+- 默认只**标记**异常与重复，不删除；只有 plan 明确指定才剔除/盖帽/winsorize。
+- 比较方法：两组独立按正态性/方差齐性选择 Student/Welch/Mann-Whitney；多组选择 ANOVA/Welch ANOVA/Kruskal-Wallis；配对按差值分布选择 paired t/Wilcoxon。
+- 事后/多对比较默认 Holm；可指定 BH/Bonferroni/none。
+- 效应量：Hedges' g、Cohen's dz、eta²/omega²、epsilon²、rank-biserial、Pearson r/Spearman rho、Cramér's V、OR；默认给 95% CI（相关用 Fisher z，效应量用固定 seed bootstrap）。
+- 回归：OLS + 系数/CI/标准化系数/VIF/Breusch-Pagan/残差正态/Cook's D；可选 HC3。秩亏直接失败，不静默丢协变量。
+- 分类关联：χ²、期望频数、Cramér's V；2×2 给 Fisher exact 和 OR/CI。
+
+完整字段见 `references/analysis_plan_schema.md`。
+
+## 6. 输出
+
+| 文件 | 内容 |
+|---|---|
+| `result.json` | 主结果：case_id、status、summary、analyses、effect_sizes、assumptions、data_quality、uncertainties、limitations、outputs、provenance、verification；有 output_contract 时也复制契约 |
+| `report.md` | 人读报告：方法、n、统计量/df/p、效应量/CI、假设、事后、系数、解释、限制 |
+| `analysis_results.csv` | 每个分析/每对相关/每个模型的扁平结果表 |
+| `assumption_checks.csv` | 正态性/方差齐性/回归诊断等 |
+| `coefficients.csv` | 回归系数（classical 与 HC3） |
+| `posthoc.csv` | 事后比较：raw/调整 p、效应量/CI |
+| `data_quality.json` / `data_quality_columns.csv` | 行数、列缺失/类型/唯一值、重复/异常、清洗记录 |
+| `cleaned_data.csv` | 经过声明的数据准备后供分析的表（含 `_row_id`） |
+| `figures/*.svg` | 组间箱线图、散点图；SVG 为文本，可直接预览/嵌入 |
+| `run.log` / `verification.json` | 运行日志、逐项校验与 result.json 的 sha256 |
+
+`verification.json` 检查：case_id、分析完成数、p 值范围、CI 包含点估计、输出文件存在、契约文件、报告文件。失败时状态为 partial/failed。
+
+## 7. 适用条件与限制
+
+**适用**：独立/配对组比较、多组比较、相关、线性回归、列联表、描述统计与结果解释；CSV/JSON/SQLite 等表格。  
+**不适用**：实验设计/样本量估算、因果识别、复杂混合模型/纵向模型/生存分析/多重插补、机器学习预测、论文写作和出版级排版（这些需要专门方法或人工确认）。
+
+引擎不会把观察性关联解释成因果；不会用插补填缺失；不会自动删除异常值；不会掩盖失败分析。若题面要求复杂模型（混合效应、GEE、生存、路径分析、多重插补等），Agent 应在 Skill 计划外用环境已有工具显式实现，并保留代码/版本/敏感性分析，而不是硬套本引擎的近似。
+
+## 8. 示例
+
+`examples/` 使用公开的 **Bezdek-corrected Iris 快照**（明确标注为示例，不是正式案例）。运行：
 
 ```bash
-python3 scripts/figure_forge.py run \
+python3 scripts/stats_analysis.py run \
   --case examples/case.json --plan examples/plan.json \
-  --out examples/output --work /tmp/iris-viz-work
+  --out examples/output --work /tmp/iris_work
 ```
 
-示例 plan 故意只用 SVG（文本）以免在 Skill 包中引入二进制；把 `export.formats` 改为 `["svg","pdf","png"]` 即可得到全部格式（已在临时测试中验证）。
+示例实际选择 Welch ANOVA（正态性可接受但方差齐性不满足），p≈2.7e-66，eta²≈0.941（bootstrap 95% CI≈0.929–0.956），三组事后比较经 Holm 校正均显著；重复行仅标记未删除，sepal_width 异常点仅标记。详细数字以 `examples/output/result.json` 为准。
 
-## 7. 验证与测试
+## 9. 验证与维护
 
-内部测试（不是官方隐藏案例/官方分数）：
-
-- 公开 Iris 多面板：4 panels，软件包结果/导出/图注/验证全部通过；SVG 在两个独立运行中字节一致。
-- 公开/临时额外测试：SQLite 查询源、中文列名/日期/缺失/重复、CSV+SQLite、SVG/PDF/PNG 输出、JPEG/TIFF 代码路径、`reproduce.py` 复跑、输出契约字段/文件。
-- 统计函数：与标准 t/F/χ²/正态临界值对照（t=2,df=10 双侧 p=0.07339；F=3.35,df=2,27 p=0.05017；χ²=5.991,df=2 p=0.05001）。
-- 示例数据中的重复/异常/缺失处理都会进入 `data_quality.json` 和 `result.json.uncertainties`，不会静默删改。
-
-## 8. 重要边界
-
-- 图上的统计检验由 `stat_core` 计算；它支持常见参数/非参数检验和校正，但不是完整统计建模平台。需要混合效应、GEE、生存分析、多重插补、因果识别时，应在计划外显式实现并保留证据；不要硬套。
-- 图像/显微照片/地图/比例尺/三维模型不在本 Skill 支持范围；不得伪造 scale bar 或图像层。
-- 自动图注/统计/可访问性检查是辅助，不是投稿前人工审核的替代；最终需以目标期刊的规范核对。
-- 示例与测试数据的结果不等于官方隐藏案例结果；未运行官方白板/基础 Agent 对照，不声称官方分数。
-- 英文术语/中文标签共存时注意字体覆盖；无 CJK 字体会在结果中警告，不能假称中文已正确显示。
-
-## 9. 公开作品目录
-
-本题作品的公开 GitHub 目录：[https://github.com/ACCESS-HH/skill/tree/main/weekly-skill](https://github.com/ACCESS-HH/skill/tree/main/weekly-skill)。该仓库包含多个作品，因此使用目录链接；本包根目录的 `GITHUB_URL.txt` 第一行与该链接一致。
+- 版本 1.0.0（2026-12）；计划/结果 `schema_version` 见 JSON。
+- 引擎使用内部 t/F/χ²/正态分布实现；若环境有 SciPy，则 Shapiro-Wilk 和 Tukey 等优先用 SciPy，并在 `provenance.scipy_available` 记录。仅依赖 pandas/numpy 也可以运行核心流程。
+- 修改引擎后重跑 `examples/` 并确认 `verification_passed=true`；不要在 Skill 目录提交 `__pycache__` 或私人凭证。
+- 数据字典、单位换算/变量映射应由案例实际材料提供；示例中的数据是公开快照，不构成官方答案。

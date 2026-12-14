@@ -1,1121 +1,549 @@
 {
-  "schema_version": "research-figure-result/1",
-  "case_id": "EXAMPLE-IRIS-VIZ-001",
+  "schema_version": "stats-analysis-result/1",
+  "case_id": "EXAMPLE-IRIS-001",
   "status": "completed",
   "summary": {
     "rows_input": 150,
     "rows_after_prep": 150,
-    "figures_total": 1,
-    "figures_completed": 1,
-    "figures_partial": 0,
-    "figures_failed": 0,
-    "panels_total": 4,
-    "panels_completed": 4,
-    "charts": [
-      "multi-panel"
+    "analyses_total": 2,
+    "analyses_completed": 2,
+    "analyses_failed": 0,
+    "methods": [
+      "Welch ANOVA"
     ],
-    "formats": [
-      "svg"
-    ],
-    "dpi": [
-      300
-    ]
+    "alpha_default": 0.05,
+    "assumption_checks": 4
   },
-  "figures": [
+  "analyses": [
     {
-      "id": "Figure1",
-      "title": "Iris morphology across three species",
-      "status": "completed",
-      "chart_type": "multi-panel",
-      "panels": [
+      "id": "A1",
+      "type": "describe",
+      "question": "Describe the four Iris measurements overall and by species.",
+      "data_use": {
+        "columns": [
+          "sepal_length",
+          "sepal_width",
+          "petal_length",
+          "petal_width",
+          "species"
+        ],
+        "complete_rows": 150,
+        "excluded_from_analysis": 0
+      },
+      "variables": [
+        "sepal_length",
+        "sepal_width",
+        "petal_length",
+        "petal_width"
+      ],
+      "group_by": [
+        "species"
+      ],
+      "groups": [
         {
-          "id": "A",
-          "label": "A",
-          "chart": "box",
-          "question": "Do the three species differ in petal length?",
-          "status": "completed",
-          "data_variables": {
-            "x": "species",
-            "y": "petal_length",
-            "id": "A"
+          "group": {
+            "species": "setosa"
           },
-          "n_used": 150,
-          "n_excluded": 0,
-          "encodings": {
-            "x": "species",
-            "y": "petal_length",
-            "hue": null,
-            "color_map": {},
-            "show_points": true,
-            "median_line": true,
-            "whiskers": "1.5 x IQR"
-          },
-          "statistics": [
+          "n": 50,
+          "numeric": [
             {
-              "kind": "descriptive",
-              "chart": "box",
-              "x": "setosa",
-              "hue": null,
+              "variable": "sepal_length",
               "n": 50,
+              "missing": null,
+              "mean": 5.006,
+              "sd": 0.35248968721345136,
+              "se": 0.049849569625391305,
+              "mean_ci_low": 4.905823539299265,
+              "mean_ci_high": 5.106176460700736,
+              "median": 5.0,
+              "q1": 4.8,
+              "q3": 5.2,
+              "iqr": 0.40000000000000036,
+              "min": 4.3,
+              "max": 5.8,
+              "skew": 0.12008698599540611,
+              "kurtosis": -0.2526887962236595
+            },
+            {
+              "variable": "sepal_width",
+              "n": 50,
+              "missing": null,
+              "mean": 3.428,
+              "sd": 0.3790643690962887,
+              "se": 0.05360779717883722,
+              "mean_ci_low": 3.3202710982723627,
+              "mean_ci_high": 3.535728901727637,
+              "median": 3.4,
+              "q1": 3.2,
+              "q3": 3.6750000000000003,
+              "iqr": 0.4750000000000001,
+              "min": 2.3,
+              "max": 4.4,
+              "skew": 0.04116651971230286,
+              "kurtosis": 0.9547032627772154
+            },
+            {
+              "variable": "petal_length",
+              "n": 50,
+              "missing": null,
+              "mean": 1.4620000000000002,
+              "sd": 0.17366399648018407,
+              "se": 0.024559797911818976,
+              "mean_ci_low": 1.4126452382875105,
+              "mean_ci_high": 1.5113547617124898,
               "median": 1.5,
               "q1": 1.4,
               "q3": 1.5750000000000002,
               "iqr": 0.17500000000000027,
-              "mean": 1.4620000000000002,
-              "sd": 0.17366399648018407
+              "min": 1.0,
+              "max": 1.9,
+              "skew": 0.1063938996982434,
+              "kurtosis": 1.0215761065826152
             },
             {
-              "kind": "descriptive",
-              "chart": "box",
-              "x": "versicolor",
-              "hue": null,
+              "variable": "petal_width",
               "n": 50,
+              "missing": null,
+              "mean": 0.24599999999999997,
+              "sd": 0.10538558938004565,
+              "se": 0.014903772977994256,
+              "mean_ci_low": 0.216049746883627,
+              "mean_ci_high": 0.27595025311637295,
+              "median": 0.2,
+              "q1": 0.2,
+              "q3": 0.3,
+              "iqr": 0.09999999999999998,
+              "min": 0.1,
+              "max": 0.6,
+              "skew": 1.2538613703469437,
+              "kurtosis": 1.7191302489176374
+            }
+          ]
+        },
+        {
+          "group": {
+            "species": "versicolor"
+          },
+          "n": 50,
+          "numeric": [
+            {
+              "variable": "sepal_length",
+              "n": 50,
+              "missing": null,
+              "mean": 5.936,
+              "sd": 0.5161711470638634,
+              "se": 0.07299762366833928,
+              "mean_ci_low": 5.789305783106827,
+              "mean_ci_high": 6.082694216893173,
+              "median": 5.9,
+              "q1": 5.6,
+              "q3": 6.3,
+              "iqr": 0.7000000000000002,
+              "min": 4.9,
+              "max": 7.0,
+              "skew": 0.10537761729396025,
+              "kurtosis": -0.5330095410360967
+            },
+            {
+              "variable": "sepal_width",
+              "n": 50,
+              "missing": null,
+              "mean": 2.7700000000000005,
+              "sd": 0.3137983233784114,
+              "se": 0.044377784477168766,
+              "mean_ci_low": 2.6808195032360245,
+              "mean_ci_high": 2.8591804967639765,
+              "median": 2.8,
+              "q1": 2.525,
+              "q3": 3.0,
+              "iqr": 0.4750000000000001,
+              "min": 2.0,
+              "max": 3.4,
+              "skew": -0.36284484378726206,
+              "kurtosis": -0.36623735722164064
+            },
+            {
+              "variable": "petal_length",
+              "n": 50,
+              "missing": null,
+              "mean": 4.26,
+              "sd": 0.46991097723995795,
+              "se": 0.06645544771207433,
+              "mean_ci_low": 4.126452777905479,
+              "mean_ci_high": 4.39354722209452,
               "median": 4.35,
               "q1": 4.0,
               "q3": 4.6,
               "iqr": 0.5999999999999996,
-              "mean": 4.26,
-              "sd": 0.46991097723995795
+              "min": 3.0,
+              "max": 5.1,
+              "skew": -0.6065076894906241,
+              "kurtosis": 0.047903299627571894
             },
             {
-              "kind": "descriptive",
-              "chart": "box",
-              "x": "virginica",
-              "hue": null,
+              "variable": "petal_width",
               "n": 50,
+              "missing": null,
+              "mean": 1.3259999999999998,
+              "sd": 0.19775268000454405,
+              "se": 0.027966452205805296,
+              "mean_ci_low": 1.2697993101768554,
+              "mean_ci_high": 1.3822006898231443,
+              "median": 1.3,
+              "q1": 1.2,
+              "q3": 1.5,
+              "iqr": 0.30000000000000004,
+              "min": 1.0,
+              "max": 1.8,
+              "skew": -0.031179598052247178,
+              "kurtosis": -0.41005923536097244
+            }
+          ]
+        },
+        {
+          "group": {
+            "species": "virginica"
+          },
+          "n": 50,
+          "numeric": [
+            {
+              "variable": "sepal_length",
+              "n": 50,
+              "missing": null,
+              "mean": 6.587999999999998,
+              "sd": 0.6358795932744322,
+              "se": 0.08992695448449896,
+              "mean_ci_low": 6.407285019117502,
+              "mean_ci_high": 6.7687149808824945,
+              "median": 6.5,
+              "q1": 6.225,
+              "q3": 6.9,
+              "iqr": 0.6750000000000007,
+              "min": 4.9,
+              "max": 7.9,
+              "skew": 0.11801511964927214,
+              "kurtosis": 0.0329044163352985
+            },
+            {
+              "variable": "sepal_width",
+              "n": 50,
+              "missing": null,
+              "mean": 2.974,
+              "sd": 0.32249663817263746,
+              "se": 0.045607911952347265,
+              "mean_ci_low": 2.882347469523393,
+              "mean_ci_high": 3.0656525304766076,
+              "median": 3.0,
+              "q1": 2.8,
+              "q3": 3.1750000000000003,
+              "iqr": 0.37500000000000044,
+              "min": 2.2,
+              "max": 3.8,
+              "skew": 0.36594907446699937,
+              "kurtosis": 0.7060705109944214
+            },
+            {
+              "variable": "petal_length",
+              "n": 50,
+              "missing": null,
+              "mean": 5.5520000000000005,
+              "sd": 0.5518946956639834,
+              "se": 0.07804969636097771,
+              "mean_ci_low": 5.395153262927525,
+              "mean_ci_high": 5.708846737072476,
               "median": 5.55,
               "q1": 5.1,
               "q3": 5.875,
               "iqr": 0.7750000000000004,
-              "mean": 5.5520000000000005,
-              "sd": 0.5518946956639834
+              "min": 4.5,
+              "max": 6.9,
+              "skew": 0.5494445890270053,
+              "kurtosis": -0.15377856095042874
             },
             {
-              "kind": "test",
-              "chart": "box",
-              "result": {
-                "method": "Welch ANOVA",
-                "statistic": 1828.0919450856877,
-                "df": 2,
-                "df2": 78.07295548394265,
-                "p": 2.6933273587151785e-66
-              },
-              "significance": {
-                "enabled": true,
-                "alpha": 0.05,
-                "method": "welch_anova",
-                "omnibus": {
-                  "method": "Welch ANOVA",
-                  "statistic": 1828.0919450856877,
-                  "df": 2,
-                  "df2": 78.07295548394265,
-                  "p": 2.6933273587151785e-66
-                },
-                "pairs": [
-                  {
-                    "comparison": "setosa vs versicolor",
-                    "method": "Welch t-test",
-                    "p_raw": 9.934432957587754e-46,
-                    "i": 0,
-                    "j": 1,
-                    "p_adjusted": 1.986886591517551e-45
-                  },
-                  {
-                    "comparison": "setosa vs virginica",
-                    "method": "Welch t-test",
-                    "p_raw": 9.269627585345711e-50,
-                    "i": 0,
-                    "j": 2,
-                    "p_adjusted": 2.780888275603713e-49
-                  },
-                  {
-                    "comparison": "versicolor vs virginica",
-                    "method": "Welch t-test",
-                    "p_raw": 4.900287527398026e-22,
-                    "i": 1,
-                    "j": 2,
-                    "p_adjusted": 4.900287527398026e-22
-                  }
-                ],
-                "correction": "holm",
-                "normal": [
-                  true,
-                  true,
-                  true
-                ],
-                "levene_p": 3.1287566394085397e-08,
-                "warnings": []
-              }
-            }
-          ],
-          "warnings": [],
-          "significance": {
-            "enabled": true,
-            "alpha": 0.05,
-            "method": "welch_anova",
-            "omnibus": {
-              "method": "Welch ANOVA",
-              "statistic": 1828.0919450856877,
-              "df": 2,
-              "df2": 78.07295548394265,
-              "p": 2.6933273587151785e-66
-            },
-            "pairs": [
-              {
-                "comparison": "setosa vs versicolor",
-                "method": "Welch t-test",
-                "p_raw": 9.934432957587754e-46,
-                "i": 0,
-                "j": 1,
-                "p_adjusted": 1.986886591517551e-45
-              },
-              {
-                "comparison": "setosa vs virginica",
-                "method": "Welch t-test",
-                "p_raw": 9.269627585345711e-50,
-                "i": 0,
-                "j": 2,
-                "p_adjusted": 2.780888275603713e-49
-              },
-              {
-                "comparison": "versicolor vs virginica",
-                "method": "Welch t-test",
-                "p_raw": 4.900287527398026e-22,
-                "i": 1,
-                "j": 2,
-                "p_adjusted": 4.900287527398026e-22
-              }
-            ],
-            "correction": "holm",
-            "normal": [
-              true,
-              true,
-              true
-            ],
-            "levene_p": 3.1287566394085397e-08,
-            "warnings": []
-          },
-          "labels": {
-            "x": "Species",
-            "y": "Petal length (cm)",
-            "legend": ""
-          },
-          "units": [
-            {
-              "axis": "y",
-              "label": "Petal length",
-              "unit": "cm",
-              "unit_specified": true
-            }
-          ],
-          "unit_warnings": [],
-          "has_legend": false,
-          "has_colorbar": false,
-          "error": null
-        },
-        {
-          "id": "B",
-          "label": "B",
-          "chart": "scatter",
-          "question": "How is petal length associated with sepal length within species?",
-          "status": "completed",
-          "data_variables": {
-            "x": "sepal_length",
-            "y": "petal_length",
-            "hue": "species",
-            "id": "B"
-          },
-          "n_used": 150,
-          "n_excluded": 0,
-          "encodings": {
-            "x": "sepal_length",
-            "y": "petal_length",
-            "hue": "species",
-            "hue_continuous": false,
-            "size": null,
-            "color_map": {
-              "setosa": "#E69F00",
-              "versicolor": "#56B4E9",
-              "virginica": "#009E73"
-            },
-            "marker_map": {
-              "setosa": "o",
-              "versicolor": "s",
-              "virginica": "^"
-            },
-            "regression": true,
-            "identity": false
-          },
-          "statistics": [
-            {
-              "kind": "sample",
-              "n": 150
-            },
-            {
+              "variable": "petal_width",
               "n": 50,
-              "slope": 0.13163168095660452,
-              "intercept": 0.803051805131238,
-              "r": 0.26717575886875716,
-              "p": 0.06069778380113458,
-              "p_value": 0.06069778380113458,
-              "stderr": 0.06852690203067756,
-              "method": "ordinary least squares (OLS)",
-              "kind": "regression",
-              "x": "sepal_length",
-              "y": "petal_length",
-              "hue": "setosa"
-            },
-            {
-              "n": 50,
-              "slope": 0.6864697591764203,
-              "intercept": 0.1851155095287691,
-              "r": 0.7540489585920161,
-              "p": 2.5861895052809295e-10,
-              "p_value": 2.5861895052809295e-10,
-              "stderr": 0.08630708237223046,
-              "method": "ordinary least squares (OLS)",
-              "kind": "regression",
-              "x": "sepal_length",
-              "y": "petal_length",
-              "hue": "versicolor"
-            },
-            {
-              "n": 50,
-              "slope": 0.7500807558749899,
-              "intercept": 0.6104679802955681,
-              "r": 0.8642247329355764,
-              "p": 6.297785758903656e-16,
-              "p_value": 6.297785758903656e-16,
-              "stderr": 0.06302606299048072,
-              "method": "ordinary least squares (OLS)",
-              "kind": "regression",
-              "x": "sepal_length",
-              "y": "petal_length",
-              "hue": "virginica"
-            }
-          ],
-          "warnings": [],
-          "significance": null,
-          "labels": {
-            "x": "Sepal length (cm)",
-            "y": "Petal length (cm)",
-            "legend": "Species"
-          },
-          "units": [
-            {
-              "axis": "x",
-              "label": "Sepal length",
-              "unit": "cm",
-              "unit_specified": true
-            },
-            {
-              "axis": "y",
-              "label": "Petal length",
-              "unit": "cm",
-              "unit_specified": true
-            }
-          ],
-          "unit_warnings": [],
-          "has_legend": true,
-          "has_colorbar": false,
-          "error": null
-        },
-        {
-          "id": "C",
-          "label": "C",
-          "chart": "histogram",
-          "question": "What is the distribution of petal width by species?",
-          "status": "completed",
-          "data_variables": {
-            "x": "petal_width",
-            "hue": "species",
-            "id": "C"
-          },
-          "n_used": 150,
-          "n_excluded": 0,
-          "encodings": {
-            "x": "petal_width",
-            "hue": "species",
-            "bins": [
-              0.1,
-              0.26,
-              0.42000000000000004,
-              0.58,
-              0.74,
-              0.9,
-              1.06,
-              1.2200000000000002,
-              1.3800000000000001,
-              1.54,
-              1.7000000000000002,
-              1.86,
-              2.02,
-              2.18,
-              2.3400000000000003,
-              2.5
-            ],
-            "density": false,
-            "histtype": "overlay"
-          },
-          "statistics": [
-            {
-              "kind": "distribution",
-              "chart": "histogram",
-              "hue": "setosa",
-              "n": 50,
-              "min": 0.1,
-              "max": 0.6
-            },
-            {
-              "kind": "distribution",
-              "chart": "histogram",
-              "hue": "versicolor",
-              "n": 50,
-              "min": 1.0,
-              "max": 1.8
-            },
-            {
-              "kind": "distribution",
-              "chart": "histogram",
-              "hue": "virginica",
-              "n": 50,
+              "missing": null,
+              "mean": 2.0260000000000002,
+              "sd": 0.2746500556366674,
+              "se": 0.03884138335879001,
+              "mean_ci_low": 1.9479453178263326,
+              "mean_ci_high": 2.104054682173668,
+              "median": 2.0,
+              "q1": 1.8,
+              "q3": 2.3,
+              "iqr": 0.4999999999999998,
               "min": 1.4,
-              "max": 2.5
+              "max": 2.5,
+              "skew": -0.12947693089709877,
+              "kurtosis": -0.6022644795578467
             }
-          ],
-          "warnings": [],
-          "significance": null,
-          "labels": {
-            "x": "Petal width (cm)",
-            "y": "Count",
-            "legend": "Species"
-          },
-          "units": [
-            {
-              "axis": "x",
-              "label": "Petal width",
-              "unit": "cm",
-              "unit_specified": true
-            }
-          ],
-          "unit_warnings": [],
-          "has_legend": true,
-          "has_colorbar": false,
-          "error": null
-        },
-        {
-          "id": "D",
-          "label": "D",
-          "chart": "corr_heatmap",
-          "question": "What is the correlation structure among the four measurements?",
-          "status": "completed",
-          "data_variables": {
-            "id": "D",
-            "variables": [
-              "sepal_length",
-              "sepal_width",
-              "petal_length",
-              "petal_width"
-            ]
-          },
-          "n_used": 150,
-          "n_excluded": 0,
-          "encodings": {
-            "method": "pearson",
-            "variables": [
-              "sepal_length",
-              "sepal_width",
-              "petal_length",
-              "petal_width"
-            ],
-            "color_scale": [
-              -1,
-              1
-            ],
-            "show_values": true
-          },
-          "statistics": [
-            {
-              "kind": "correlation_matrix",
-              "method": "pearson",
-              "variables": [
-                "sepal_length",
-                "sepal_width",
-                "petal_length",
-                "petal_width"
-              ],
-              "n": 150,
-              "min": -0.42844010433053864,
-              "max": 1.0
-            }
-          ],
-          "warnings": [],
-          "significance": null,
-          "labels": {
-            "x": "Variable",
-            "y": "Variable",
-            "legend": ""
-          },
-          "units": [],
-          "unit_warnings": [],
-          "has_legend": false,
-          "has_colorbar": true,
-          "error": null
-        }
-      ],
-      "caption": "Figure 1. Iris morphology across three species. A: Box plots show Petal length (cm) by Species; boxes mark the median and interquartile range (IQR), whiskers extend to 1.5×IQR, and individual observations are overlaid. Group sample sizes: setosa n=50, versicolor n=50, virginica n=50. Statistical test: Welch ANOVA, p<0.0001. Pairwise comparisons are shown with brackets; p-values are adjusted with Holm correction. Significance markers: * p<0.05, ** p<0.01, *** p<0.001, ns p≥0.05. Panel complete-case n=150; no rows excluded for missing required values. B: Scatter plot of Petal length (cm) against Sepal length (cm); each point is one observation. Colour and marker shape encode Species. Panel complete-case n=150; no rows excluded for missing required values. C: Histograms show the distribution of Petal width (cm) by Species. The y-axis shows counts. All series use shared bin edges. Panel complete-case n=150; no rows excluded for missing required values. D: Heatmap of Pearson correlations among sepal_length, sepal_width, petal_length, petal_width; the colour scale runs from −1 to 1. Cells are annotated with correlation coefficients. Complete-case n=150. Panel complete-case n=150; no rows excluded for missing required values. Data source: iris.csv. Exact duplicate rows in the loaded input table were flagged (2); no rows were removed unless explicitly declared in the plan. Potential outliers were flagged by the declared rule and retained unless explicitly removed. Error bars are defined in each panel description; statistical annotations, when present, are described above. No values were imputed.",
-      "caption_title": "Iris morphology across three species",
-      "caption_auto": "Figure 1. Iris morphology across three species. A: Box plots show Petal length (cm) by Species; boxes mark the median and interquartile range (IQR), whiskers extend to 1.5×IQR, and individual observations are overlaid. Group sample sizes: setosa n=50, versicolor n=50, virginica n=50. Statistical test: Welch ANOVA, p<0.0001. Pairwise comparisons are shown with brackets; p-values are adjusted with Holm correction. Significance markers: * p<0.05, ** p<0.01, *** p<0.001, ns p≥0.05. Panel complete-case n=150; no rows excluded for missing required values. B: Scatter plot of Petal length (cm) against Sepal length (cm); each point is one observation. Colour and marker shape encode Species. Panel complete-case n=150; no rows excluded for missing required values. C: Histograms show the distribution of Petal width (cm) by Species. The y-axis shows counts. All series use shared bin edges. Panel complete-case n=150; no rows excluded for missing required values. D: Heatmap of Pearson correlations among sepal_length, sepal_width, petal_length, petal_width; the colour scale runs from −1 to 1. Cells are annotated with correlation coefficients. Complete-case n=150. Panel complete-case n=150; no rows excluded for missing required values. Data source: iris.csv. Exact duplicate rows in the loaded input table were flagged (2); no rows were removed unless explicitly declared in the plan. Potential outliers were flagged by the declared rule and retained unless explicitly removed. Error bars are defined in each panel description; statistical annotations, when present, are described above. No values were imputed.",
-      "formats": [
-        "svg"
-      ],
-      "requested_formats": [
-        "svg"
-      ],
-      "files": {
-        "svg": "figures/Figure1.svg"
-      },
-      "dpi": 300,
-      "dimensions_mm": {
-        "width": 160.0,
-        "height": 140.0
-      },
-      "svg_text_as_path": true,
-      "theme": "report",
-      "font": "DejaVu Sans",
-      "font_warnings": [],
-      "layout": {
-        "rows": 2,
-        "cols": 2
-      },
-      "panel_labels": [
-        "A",
-        "B",
-        "C",
-        "D"
-      ],
-      "source": {
-        "label": "D:\\deepseek 工作区\\weekly-skill\\examples\\iris.csv",
-        "metadata": {
-          "encoding": "utf-8",
-          "delimiter": ",",
-          "bytes": 4009,
-          "sha256": "e404da8a0348eaa780e968c07a8f4dc90fe90eea54ddceeb5b444ce0caae8d30",
-          "path": "D:\\deepseek 工作区\\weekly-skill\\examples\\iris.csv"
-        }
-      },
-      "chart_selection": "A 2×2 multi-panel layout answers four complementary questions: group distribution (box), continuous association (scatter with group-specific OLS fits), univariate shape (overlaid histograms), and multivariate association (correlation heatmap). Box plots are preferred over bars for a continuous outcome with non-constant variance; the heatmap is preferable to a pie or table for pairwise correlation structure.",
-      "save_error": null,
-      "warnings": [],
-      "data_file": "figure_data/Figure1.csv",
-      "map_file": "figure_map/Figure1.json",
-      "code_file": "code/reproduce.py",
-      "accessibility": {
-        "categorical_colors": {
-          "setosa": "#e69f00",
-          "versicolor": "#56b4e9",
-          "virginica": "#009e73"
-        },
-        "n_categories": 3,
-        "redundant_encoding": {
-          "markers_or_shapes": true,
-          "hatches_or_patterns": true
-        },
-        "legend": true,
-        "checks": [
-          {
-            "id": "grayscale_redundancy",
-            "passed": true,
-            "detail": "min luminance difference=0.011151261426000758; redundant=True"
-          },
-          {
-            "id": "colorvision_redundancy",
-            "passed": true,
-            "detail": "min simulated CVD ΔE=16.053458794788227; redundant=True"
-          }
-        ],
-        "min_grayscale_luminance_difference": 0.011151261426000758,
-        "min_simulated_cvd_deltaE": 16.053458794788227,
-        "simulated_cvd_min_deltaE_by_type": {
-          "protanopia": 51.55701815685518,
-          "deuteranopia": 48.864358405765,
-          "tritanopia": 16.053458794788227
-        }
-      }
-    }
-  ],
-  "figure": {
-    "id": "Figure1",
-    "title": "Iris morphology across three species",
-    "status": "completed",
-    "chart_type": "multi-panel",
-    "panels": [
-      {
-        "id": "A",
-        "label": "A",
-        "chart": "box",
-        "question": "Do the three species differ in petal length?",
-        "status": "completed",
-        "data_variables": {
-          "x": "species",
-          "y": "petal_length",
-          "id": "A"
-        },
-        "n_used": 150,
-        "n_excluded": 0,
-        "encodings": {
-          "x": "species",
-          "y": "petal_length",
-          "hue": null,
-          "color_map": {},
-          "show_points": true,
-          "median_line": true,
-          "whiskers": "1.5 x IQR"
-        },
-        "statistics": [
-          {
-            "kind": "descriptive",
-            "chart": "box",
-            "x": "setosa",
-            "hue": null,
-            "n": 50,
-            "median": 1.5,
-            "q1": 1.4,
-            "q3": 1.5750000000000002,
-            "iqr": 0.17500000000000027,
-            "mean": 1.4620000000000002,
-            "sd": 0.17366399648018407
-          },
-          {
-            "kind": "descriptive",
-            "chart": "box",
-            "x": "versicolor",
-            "hue": null,
-            "n": 50,
-            "median": 4.35,
-            "q1": 4.0,
-            "q3": 4.6,
-            "iqr": 0.5999999999999996,
-            "mean": 4.26,
-            "sd": 0.46991097723995795
-          },
-          {
-            "kind": "descriptive",
-            "chart": "box",
-            "x": "virginica",
-            "hue": null,
-            "n": 50,
-            "median": 5.55,
-            "q1": 5.1,
-            "q3": 5.875,
-            "iqr": 0.7750000000000004,
-            "mean": 5.5520000000000005,
-            "sd": 0.5518946956639834
-          },
-          {
-            "kind": "test",
-            "chart": "box",
-            "result": {
-              "method": "Welch ANOVA",
-              "statistic": 1828.0919450856877,
-              "df": 2,
-              "df2": 78.07295548394265,
-              "p": 2.6933273587151785e-66
-            },
-            "significance": {
-              "enabled": true,
-              "alpha": 0.05,
-              "method": "welch_anova",
-              "omnibus": {
-                "method": "Welch ANOVA",
-                "statistic": 1828.0919450856877,
-                "df": 2,
-                "df2": 78.07295548394265,
-                "p": 2.6933273587151785e-66
-              },
-              "pairs": [
-                {
-                  "comparison": "setosa vs versicolor",
-                  "method": "Welch t-test",
-                  "p_raw": 9.934432957587754e-46,
-                  "i": 0,
-                  "j": 1,
-                  "p_adjusted": 1.986886591517551e-45
-                },
-                {
-                  "comparison": "setosa vs virginica",
-                  "method": "Welch t-test",
-                  "p_raw": 9.269627585345711e-50,
-                  "i": 0,
-                  "j": 2,
-                  "p_adjusted": 2.780888275603713e-49
-                },
-                {
-                  "comparison": "versicolor vs virginica",
-                  "method": "Welch t-test",
-                  "p_raw": 4.900287527398026e-22,
-                  "i": 1,
-                  "j": 2,
-                  "p_adjusted": 4.900287527398026e-22
-                }
-              ],
-              "correction": "holm",
-              "normal": [
-                true,
-                true,
-                true
-              ],
-              "levene_p": 3.1287566394085397e-08,
-              "warnings": []
-            }
-          }
-        ],
-        "warnings": [],
-        "significance": {
-          "enabled": true,
-          "alpha": 0.05,
-          "method": "welch_anova",
-          "omnibus": {
-            "method": "Welch ANOVA",
-            "statistic": 1828.0919450856877,
-            "df": 2,
-            "df2": 78.07295548394265,
-            "p": 2.6933273587151785e-66
-          },
-          "pairs": [
-            {
-              "comparison": "setosa vs versicolor",
-              "method": "Welch t-test",
-              "p_raw": 9.934432957587754e-46,
-              "i": 0,
-              "j": 1,
-              "p_adjusted": 1.986886591517551e-45
-            },
-            {
-              "comparison": "setosa vs virginica",
-              "method": "Welch t-test",
-              "p_raw": 9.269627585345711e-50,
-              "i": 0,
-              "j": 2,
-              "p_adjusted": 2.780888275603713e-49
-            },
-            {
-              "comparison": "versicolor vs virginica",
-              "method": "Welch t-test",
-              "p_raw": 4.900287527398026e-22,
-              "i": 1,
-              "j": 2,
-              "p_adjusted": 4.900287527398026e-22
-            }
-          ],
-          "correction": "holm",
-          "normal": [
-            true,
-            true,
-            true
-          ],
-          "levene_p": 3.1287566394085397e-08,
-          "warnings": []
-        },
-        "labels": {
-          "x": "Species",
-          "y": "Petal length (cm)",
-          "legend": ""
-        },
-        "units": [
-          {
-            "axis": "y",
-            "label": "Petal length",
-            "unit": "cm",
-            "unit_specified": true
-          }
-        ],
-        "unit_warnings": [],
-        "has_legend": false,
-        "has_colorbar": false,
-        "error": null
-      },
-      {
-        "id": "B",
-        "label": "B",
-        "chart": "scatter",
-        "question": "How is petal length associated with sepal length within species?",
-        "status": "completed",
-        "data_variables": {
-          "x": "sepal_length",
-          "y": "petal_length",
-          "hue": "species",
-          "id": "B"
-        },
-        "n_used": 150,
-        "n_excluded": 0,
-        "encodings": {
-          "x": "sepal_length",
-          "y": "petal_length",
-          "hue": "species",
-          "hue_continuous": false,
-          "size": null,
-          "color_map": {
-            "setosa": "#E69F00",
-            "versicolor": "#56B4E9",
-            "virginica": "#009E73"
-          },
-          "marker_map": {
-            "setosa": "o",
-            "versicolor": "s",
-            "virginica": "^"
-          },
-          "regression": true,
-          "identity": false
-        },
-        "statistics": [
-          {
-            "kind": "sample",
-            "n": 150
-          },
-          {
-            "n": 50,
-            "slope": 0.13163168095660452,
-            "intercept": 0.803051805131238,
-            "r": 0.26717575886875716,
-            "p": 0.06069778380113458,
-            "p_value": 0.06069778380113458,
-            "stderr": 0.06852690203067756,
-            "method": "ordinary least squares (OLS)",
-            "kind": "regression",
-            "x": "sepal_length",
-            "y": "petal_length",
-            "hue": "setosa"
-          },
-          {
-            "n": 50,
-            "slope": 0.6864697591764203,
-            "intercept": 0.1851155095287691,
-            "r": 0.7540489585920161,
-            "p": 2.5861895052809295e-10,
-            "p_value": 2.5861895052809295e-10,
-            "stderr": 0.08630708237223046,
-            "method": "ordinary least squares (OLS)",
-            "kind": "regression",
-            "x": "sepal_length",
-            "y": "petal_length",
-            "hue": "versicolor"
-          },
-          {
-            "n": 50,
-            "slope": 0.7500807558749899,
-            "intercept": 0.6104679802955681,
-            "r": 0.8642247329355764,
-            "p": 6.297785758903656e-16,
-            "p_value": 6.297785758903656e-16,
-            "stderr": 0.06302606299048072,
-            "method": "ordinary least squares (OLS)",
-            "kind": "regression",
-            "x": "sepal_length",
-            "y": "petal_length",
-            "hue": "virginica"
-          }
-        ],
-        "warnings": [],
-        "significance": null,
-        "labels": {
-          "x": "Sepal length (cm)",
-          "y": "Petal length (cm)",
-          "legend": "Species"
-        },
-        "units": [
-          {
-            "axis": "x",
-            "label": "Sepal length",
-            "unit": "cm",
-            "unit_specified": true
-          },
-          {
-            "axis": "y",
-            "label": "Petal length",
-            "unit": "cm",
-            "unit_specified": true
-          }
-        ],
-        "unit_warnings": [],
-        "has_legend": true,
-        "has_colorbar": false,
-        "error": null
-      },
-      {
-        "id": "C",
-        "label": "C",
-        "chart": "histogram",
-        "question": "What is the distribution of petal width by species?",
-        "status": "completed",
-        "data_variables": {
-          "x": "petal_width",
-          "hue": "species",
-          "id": "C"
-        },
-        "n_used": 150,
-        "n_excluded": 0,
-        "encodings": {
-          "x": "petal_width",
-          "hue": "species",
-          "bins": [
-            0.1,
-            0.26,
-            0.42000000000000004,
-            0.58,
-            0.74,
-            0.9,
-            1.06,
-            1.2200000000000002,
-            1.3800000000000001,
-            1.54,
-            1.7000000000000002,
-            1.86,
-            2.02,
-            2.18,
-            2.3400000000000003,
-            2.5
-          ],
-          "density": false,
-          "histtype": "overlay"
-        },
-        "statistics": [
-          {
-            "kind": "distribution",
-            "chart": "histogram",
-            "hue": "setosa",
-            "n": 50,
-            "min": 0.1,
-            "max": 0.6
-          },
-          {
-            "kind": "distribution",
-            "chart": "histogram",
-            "hue": "versicolor",
-            "n": 50,
-            "min": 1.0,
-            "max": 1.8
-          },
-          {
-            "kind": "distribution",
-            "chart": "histogram",
-            "hue": "virginica",
-            "n": 50,
-            "min": 1.4,
-            "max": 2.5
-          }
-        ],
-        "warnings": [],
-        "significance": null,
-        "labels": {
-          "x": "Petal width (cm)",
-          "y": "Count",
-          "legend": "Species"
-        },
-        "units": [
-          {
-            "axis": "x",
-            "label": "Petal width",
-            "unit": "cm",
-            "unit_specified": true
-          }
-        ],
-        "unit_warnings": [],
-        "has_legend": true,
-        "has_colorbar": false,
-        "error": null
-      },
-      {
-        "id": "D",
-        "label": "D",
-        "chart": "corr_heatmap",
-        "question": "What is the correlation structure among the four measurements?",
-        "status": "completed",
-        "data_variables": {
-          "id": "D",
-          "variables": [
-            "sepal_length",
-            "sepal_width",
-            "petal_length",
-            "petal_width"
           ]
-        },
-        "n_used": 150,
-        "n_excluded": 0,
-        "encodings": {
-          "method": "pearson",
-          "variables": [
-            "sepal_length",
-            "sepal_width",
-            "petal_length",
-            "petal_width"
-          ],
-          "color_scale": [
-            -1,
-            1
-          ],
-          "show_values": true
-        },
-        "statistics": [
-          {
-            "kind": "correlation_matrix",
-            "method": "pearson",
-            "variables": [
-              "sepal_length",
-              "sepal_width",
-              "petal_length",
-              "petal_width"
-            ],
-            "n": 150,
-            "min": -0.42844010433053864,
-            "max": 1.0
-          }
-        ],
-        "warnings": [],
-        "significance": null,
-        "labels": {
-          "x": "Variable",
-          "y": "Variable",
-          "legend": ""
-        },
-        "units": [],
-        "unit_warnings": [],
-        "has_legend": false,
-        "has_colorbar": true,
-        "error": null
-      }
-    ],
-    "caption": "Figure 1. Iris morphology across three species. A: Box plots show Petal length (cm) by Species; boxes mark the median and interquartile range (IQR), whiskers extend to 1.5×IQR, and individual observations are overlaid. Group sample sizes: setosa n=50, versicolor n=50, virginica n=50. Statistical test: Welch ANOVA, p<0.0001. Pairwise comparisons are shown with brackets; p-values are adjusted with Holm correction. Significance markers: * p<0.05, ** p<0.01, *** p<0.001, ns p≥0.05. Panel complete-case n=150; no rows excluded for missing required values. B: Scatter plot of Petal length (cm) against Sepal length (cm); each point is one observation. Colour and marker shape encode Species. Panel complete-case n=150; no rows excluded for missing required values. C: Histograms show the distribution of Petal width (cm) by Species. The y-axis shows counts. All series use shared bin edges. Panel complete-case n=150; no rows excluded for missing required values. D: Heatmap of Pearson correlations among sepal_length, sepal_width, petal_length, petal_width; the colour scale runs from −1 to 1. Cells are annotated with correlation coefficients. Complete-case n=150. Panel complete-case n=150; no rows excluded for missing required values. Data source: iris.csv. Exact duplicate rows in the loaded input table were flagged (2); no rows were removed unless explicitly declared in the plan. Potential outliers were flagged by the declared rule and retained unless explicitly removed. Error bars are defined in each panel description; statistical annotations, when present, are described above. No values were imputed.",
-    "caption_title": "Iris morphology across three species",
-    "caption_auto": "Figure 1. Iris morphology across three species. A: Box plots show Petal length (cm) by Species; boxes mark the median and interquartile range (IQR), whiskers extend to 1.5×IQR, and individual observations are overlaid. Group sample sizes: setosa n=50, versicolor n=50, virginica n=50. Statistical test: Welch ANOVA, p<0.0001. Pairwise comparisons are shown with brackets; p-values are adjusted with Holm correction. Significance markers: * p<0.05, ** p<0.01, *** p<0.001, ns p≥0.05. Panel complete-case n=150; no rows excluded for missing required values. B: Scatter plot of Petal length (cm) against Sepal length (cm); each point is one observation. Colour and marker shape encode Species. Panel complete-case n=150; no rows excluded for missing required values. C: Histograms show the distribution of Petal width (cm) by Species. The y-axis shows counts. All series use shared bin edges. Panel complete-case n=150; no rows excluded for missing required values. D: Heatmap of Pearson correlations among sepal_length, sepal_width, petal_length, petal_width; the colour scale runs from −1 to 1. Cells are annotated with correlation coefficients. Complete-case n=150. Panel complete-case n=150; no rows excluded for missing required values. Data source: iris.csv. Exact duplicate rows in the loaded input table were flagged (2); no rows were removed unless explicitly declared in the plan. Potential outliers were flagged by the declared rule and retained unless explicitly removed. Error bars are defined in each panel description; statistical annotations, when present, are described above. No values were imputed.",
-    "formats": [
-      "svg"
-    ],
-    "requested_formats": [
-      "svg"
-    ],
-    "files": {
-      "svg": "figures/Figure1.svg"
-    },
-    "dpi": 300,
-    "dimensions_mm": {
-      "width": 160.0,
-      "height": 140.0
-    },
-    "svg_text_as_path": true,
-    "theme": "report",
-    "font": "DejaVu Sans",
-    "font_warnings": [],
-    "layout": {
-      "rows": 2,
-      "cols": 2
-    },
-    "panel_labels": [
-      "A",
-      "B",
-      "C",
-      "D"
-    ],
-    "source": {
-      "label": "D:\\deepseek 工作区\\weekly-skill\\examples\\iris.csv",
-      "metadata": {
-        "encoding": "utf-8",
-        "delimiter": ",",
-        "bytes": 4009,
-        "sha256": "e404da8a0348eaa780e968c07a8f4dc90fe90eea54ddceeb5b444ce0caae8d30",
-        "path": "D:\\deepseek 工作区\\weekly-skill\\examples\\iris.csv"
-      }
-    },
-    "chart_selection": "A 2×2 multi-panel layout answers four complementary questions: group distribution (box), continuous association (scatter with group-specific OLS fits), univariate shape (overlaid histograms), and multivariate association (correlation heatmap). Box plots are preferred over bars for a continuous outcome with non-constant variance; the heatmap is preferable to a pie or table for pairwise correlation structure.",
-    "save_error": null,
-    "warnings": [],
-    "data_file": "figure_data/Figure1.csv",
-    "map_file": "figure_map/Figure1.json",
-    "code_file": "code/reproduce.py",
-    "accessibility": {
-      "categorical_colors": {
-        "setosa": "#e69f00",
-        "versicolor": "#56b4e9",
-        "virginica": "#009e73"
-      },
-      "n_categories": 3,
-      "redundant_encoding": {
-        "markers_or_shapes": true,
-        "hatches_or_patterns": true
-      },
-      "legend": true,
-      "checks": [
-        {
-          "id": "grayscale_redundancy",
-          "passed": true,
-          "detail": "min luminance difference=0.011151261426000758; redundant=True"
-        },
-        {
-          "id": "colorvision_redundancy",
-          "passed": true,
-          "detail": "min simulated CVD ΔE=16.053458794788227; redundant=True"
         }
       ],
-      "min_grayscale_luminance_difference": 0.011151261426000758,
-      "min_simulated_cvd_deltaE": 16.053458794788227,
-      "simulated_cvd_min_deltaE_by_type": {
-        "protanopia": 51.55701815685518,
-        "deuteranopia": 48.864358405765,
-        "tritanopia": 16.053458794788227
-      }
-    }
-  },
-  "captions": [
+      "status": "completed"
+    },
     {
-      "figure_id": "Figure1",
-      "title": "Iris morphology across three species",
-      "caption": "Figure 1. Iris morphology across three species. A: Box plots show Petal length (cm) by Species; boxes mark the median and interquartile range (IQR), whiskers extend to 1.5×IQR, and individual observations are overlaid. Group sample sizes: setosa n=50, versicolor n=50, virginica n=50. Statistical test: Welch ANOVA, p<0.0001. Pairwise comparisons are shown with brackets; p-values are adjusted with Holm correction. Significance markers: * p<0.05, ** p<0.01, *** p<0.001, ns p≥0.05. Panel complete-case n=150; no rows excluded for missing required values. B: Scatter plot of Petal length (cm) against Sepal length (cm); each point is one observation. Colour and marker shape encode Species. Panel complete-case n=150; no rows excluded for missing required values. C: Histograms show the distribution of Petal width (cm) by Species. The y-axis shows counts. All series use shared bin edges. Panel complete-case n=150; no rows excluded for missing required values. D: Heatmap of Pearson correlations among sepal_length, sepal_width, petal_length, petal_width; the colour scale runs from −1 to 1. Cells are annotated with correlation coefficients. Complete-case n=150. Panel complete-case n=150; no rows excluded for missing required values. Data source: iris.csv. Exact duplicate rows in the loaded input table were flagged (2); no rows were removed unless explicitly declared in the plan. Potential outliers were flagged by the declared rule and retained unless explicitly removed. Error bars are defined in each panel description; statistical annotations, when present, are described above. No values were imputed."
+      "id": "A2",
+      "type": "compare",
+      "question": "Do the three Iris species differ in petal length? Check assumptions first, then report an effect size and adjusted pairwise comparisons.",
+      "data_use": {
+        "columns": [
+          "petal_length",
+          "species"
+        ],
+        "complete_rows": 150,
+        "excluded_from_analysis": 0
+      },
+      "design": "independent",
+      "outcome": "petal_length",
+      "group": "species",
+      "levels": [
+        "setosa",
+        "versicolor",
+        "virginica"
+      ],
+      "n_total": 150,
+      "groups": [
+        {
+          "level": "setosa",
+          "n": 50,
+          "missing": null,
+          "mean": 1.4620000000000002,
+          "sd": 0.17366399648018407,
+          "se": 0.024559797911818976,
+          "mean_ci_low": 1.4126452382875105,
+          "mean_ci_high": 1.5113547617124898,
+          "median": 1.5,
+          "q1": 1.4,
+          "q3": 1.5750000000000002,
+          "iqr": 0.17500000000000027,
+          "min": 1.0,
+          "max": 1.9,
+          "skew": 0.1063938996982434,
+          "kurtosis": 1.0215761065826152,
+          "label": "setosa"
+        },
+        {
+          "level": "versicolor",
+          "n": 50,
+          "missing": null,
+          "mean": 4.26,
+          "sd": 0.46991097723995795,
+          "se": 0.06645544771207433,
+          "mean_ci_low": 4.126452777905479,
+          "mean_ci_high": 4.39354722209452,
+          "median": 4.35,
+          "q1": 4.0,
+          "q3": 4.6,
+          "iqr": 0.5999999999999996,
+          "min": 3.0,
+          "max": 5.1,
+          "skew": -0.6065076894906241,
+          "kurtosis": 0.047903299627571894,
+          "label": "versicolor"
+        },
+        {
+          "level": "virginica",
+          "n": 50,
+          "missing": null,
+          "mean": 5.5520000000000005,
+          "sd": 0.5518946956639834,
+          "se": 0.07804969636097771,
+          "mean_ci_low": 5.395153262927525,
+          "mean_ci_high": 5.708846737072476,
+          "median": 5.55,
+          "q1": 5.1,
+          "q3": 5.875,
+          "iqr": 0.7750000000000004,
+          "min": 4.5,
+          "max": 6.9,
+          "skew": 0.5494445890270053,
+          "kurtosis": -0.15377856095042874,
+          "label": "virginica"
+        }
+      ],
+      "assumptions": [
+        {
+          "test": "normality",
+          "group": "group_1",
+          "result": {
+            "method": "Jarque-Bera (fallback)",
+            "n": 50,
+            "statistic": 1.4373935041760948,
+            "p": 0.4873870283642505,
+            "normal": true,
+            "alpha": 0.05,
+            "skew": 0.10317510576481272,
+            "kurtosis": 3.8045921154263223
+          }
+        },
+        {
+          "test": "normality",
+          "group": "group_2",
+          "result": {
+            "method": "Jarque-Bera (fallback)",
+            "n": 50,
+            "statistic": 2.8942877840783465,
+            "p": 0.2352412038087791,
+            "normal": true,
+            "alpha": 0.05,
+            "skew": -0.5881586743962585,
+            "kurtosis": 2.925598176854662
+          }
+        },
+        {
+          "test": "normality",
+          "group": "group_3",
+          "result": {
+            "method": "Jarque-Bera (fallback)",
+            "n": 50,
+            "statistic": 2.5028644444481456,
+            "p": 0.2860947520305748,
+            "normal": true,
+            "alpha": 0.05,
+            "skew": 0.5328219357082301,
+            "kurtosis": 2.7435276376533944
+          }
+        },
+        {
+          "test": "variance_homogeneity",
+          "result": {
+            "method": "Brown-Forsythe/Levene (fallback)",
+            "statistic": 19.480338801923573,
+            "p": 3.128756639408761e-08,
+            "equal_variance": false
+          }
+        }
+      ],
+      "primary_test": {
+        "k": 3,
+        "n": 150,
+        "F": 1828.0919450856877,
+        "df1": 2,
+        "df2": 78.07295548394265,
+        "p": 2.6933273587151785e-66,
+        "method": "Welch ANOVA",
+        "df": 2
+      },
+      "effect_size": {
+        "name": "eta squared (descriptive)",
+        "value": 0.9413717190573679,
+        "ci_low": 0.9291334879413164,
+        "ci_high": 0.9557446483699276,
+        "magnitude": "very large"
+      },
+      "posthoc": [
+        {
+          "comparison": "setosa vs versicolor",
+          "method": "Welch independent-samples t-test",
+          "statistic": -39.492719391538095,
+          "p_raw": 9.934432957587754e-46,
+          "effect_name": "Hedges' g",
+          "effect_value": -7.83794123985513,
+          "effect_ci_low": -9.832990495174647,
+          "effect_ci_high": -6.663768124837101,
+          "estimate": -2.7979999999999996,
+          "ci_low": -2.939617800788371,
+          "ci_high": -2.6563821992116283,
+          "p_adjusted": 1.986886591517551e-45,
+          "significant_adjusted": true
+        },
+        {
+          "comparison": "setosa vs virginica",
+          "method": "Welch independent-samples t-test",
+          "statistic": -49.98618625709594,
+          "p_raw": 9.269627585345711e-50,
+          "effect_name": "Hedges' g",
+          "effect_value": -9.920532106267634,
+          "effect_ci_low": -11.978832217347984,
+          "effect_ci_high": -8.70972970826222,
+          "estimate": -4.09,
+          "ci_low": -4.253749489392462,
+          "ci_high": -3.9262505106075376,
+          "p_adjusted": 2.780888275603713e-49,
+          "significant_adjusted": true
+        },
+        {
+          "comparison": "versicolor vs virginica",
+          "method": "Welch independent-samples t-test",
+          "statistic": -12.603779441384987,
+          "p_raw": 4.900287527398026e-22,
+          "effect_name": "Hedges' g",
+          "effect_value": -2.5014150502595265,
+          "effect_ci_low": -2.954644186331365,
+          "effect_ci_high": -2.1544261499519437,
+          "estimate": -1.2920000000000007,
+          "ci_low": -1.4954902991942887,
+          "ci_high": -1.0885097008057127,
+          "p_adjusted": 4.900287527398026e-22,
+          "significant_adjusted": true
+        }
+      ],
+      "interpretation": "The omnibus test indicates differences among groups (p=2.69e-66); eta squared (descriptive)=0.9414 (very large). Inspect the adjusted pairwise comparisons for where the differences lie; this is not proof of a causal mechanism.",
+      "warnings": [],
+      "figure": {
+        "path": "figures/A2.svg",
+        "kind": "boxplot",
+        "reason": "compare distributions and group summaries"
+      },
+      "status": "completed"
     }
   ],
-  "caption": "Figure 1. Iris morphology across three species. A: Box plots show Petal length (cm) by Species; boxes mark the median and interquartile range (IQR), whiskers extend to 1.5×IQR, and individual observations are overlaid. Group sample sizes: setosa n=50, versicolor n=50, virginica n=50. Statistical test: Welch ANOVA, p<0.0001. Pairwise comparisons are shown with brackets; p-values are adjusted with Holm correction. Significance markers: * p<0.05, ** p<0.01, *** p<0.001, ns p≥0.05. Panel complete-case n=150; no rows excluded for missing required values. B: Scatter plot of Petal length (cm) against Sepal length (cm); each point is one observation. Colour and marker shape encode Species. Panel complete-case n=150; no rows excluded for missing required values. C: Histograms show the distribution of Petal width (cm) by Species. The y-axis shows counts. All series use shared bin edges. Panel complete-case n=150; no rows excluded for missing required values. D: Heatmap of Pearson correlations among sepal_length, sepal_width, petal_length, petal_width; the colour scale runs from −1 to 1. Cells are annotated with correlation coefficients. Complete-case n=150. Panel complete-case n=150; no rows excluded for missing required values. Data source: iris.csv. Exact duplicate rows in the loaded input table were flagged (2); no rows were removed unless explicitly declared in the plan. Potential outliers were flagged by the declared rule and retained unless explicitly removed. Error bars are defined in each panel description; statistical annotations, when present, are described above. No values were imputed.",
-  "code": [
-    "code/figure_forge.py",
-    "code/stat_core.py",
-    "code/reproduce.py",
-    "code/figure_plan_portable.json"
-  ],
-  "plot_code": [
-    "code/figure_forge.py",
-    "code/stat_core.py",
-    "code/reproduce.py",
-    "code/figure_plan_portable.json"
-  ],
-  "code_paths": [
-    "code/figure_forge.py",
-    "code/stat_core.py",
-    "code/reproduce.py",
-    "code/figure_plan_portable.json"
-  ],
-  "figure_paths": {
-    "Figure1": {
-      "svg": "figures/Figure1.svg"
+  "effect_sizes": [
+    {
+      "name": "eta squared (descriptive)",
+      "value": 0.9413717190573679,
+      "ci_low": 0.9291334879413164,
+      "ci_high": 0.9557446483699276,
+      "magnitude": "very large",
+      "analysis_id": "A2",
+      "outcome": "petal_length",
+      "group": "species"
     }
-  },
-  "figure_path": "figures/Figure1.svg",
-  "figure_file": "figures/Figure1.svg",
-  "images": [
-    "figures/Figure1.svg"
   ],
-  "figure_files": [
-    "figures/Figure1.svg"
+  "assumptions": [
+    {
+      "analysis_id": "A2",
+      "test": "normality",
+      "group": "group_1",
+      "method": "Jarque-Bera (fallback)",
+      "statistic": 1.4373935041760948,
+      "df": null,
+      "p_value": 0.4873870283642505,
+      "conclusion": "met"
+    },
+    {
+      "analysis_id": "A2",
+      "test": "normality",
+      "group": "group_2",
+      "method": "Jarque-Bera (fallback)",
+      "statistic": 2.8942877840783465,
+      "df": null,
+      "p_value": 0.2352412038087791,
+      "conclusion": "met"
+    },
+    {
+      "analysis_id": "A2",
+      "test": "normality",
+      "group": "group_3",
+      "method": "Jarque-Bera (fallback)",
+      "statistic": 2.5028644444481456,
+      "df": null,
+      "p_value": 0.2860947520305748,
+      "conclusion": "met"
+    },
+    {
+      "analysis_id": "A2",
+      "test": "variance_homogeneity",
+      "group": null,
+      "method": "Brown-Forsythe/Levene (fallback)",
+      "statistic": 19.480338801923573,
+      "df": null,
+      "p_value": 3.128756639408761e-08,
+      "conclusion": "not_met"
+    }
   ],
-  "figure_data": [
-    "figure_data/Figure1.csv"
-  ],
-  "figure_maps": [
-    "figure_map/Figure1.json"
-  ],
-  "source_snapshot": "source_snapshot.csv",
-  "cleaned_data": "cleaned_data.csv",
-  "report_path": "report.md",
-  "captions_path": "captions.md",
-  "verification_file": "verification.json",
-  "figure_plan_path": "figure_plan.json",
   "data_quality": {
     "rows_input": 150,
     "rows_after_prep": 150,
@@ -1263,1084 +691,93 @@
     "total_missing": 0
   },
   "sources": {
+    "source": {
+      "encoding": "utf-8",
+      "delimiter": ",",
+      "bytes": 4009,
+      "sha256": "e404da8a0348eaa780e968c07a8f4dc90fe90eea54ddceeb5b444ce0caae8d30",
+      "path": "D:\\deepseek 工作区\\weekly-skill\\examples\\iris.csv"
+    },
     "case_path": "D:\\deepseek 工作区\\weekly-skill\\examples\\case.json",
-    "case_sha256": "f891f96d53437e4ad1b46573349701e21e7bf46637207a4553739b3e09e7cf40",
-    "source": {
-      "encoding": "utf-8",
-      "delimiter": ",",
-      "bytes": 4009,
-      "sha256": "e404da8a0348eaa780e968c07a8f4dc90fe90eea54ddceeb5b444ce0caae8d30",
-      "path": "D:\\deepseek 工作区\\weekly-skill\\examples\\iris.csv"
-    }
-  },
-  "chart_selection": [
-    {
-      "figure_id": "Figure1",
-      "rationale": "A 2×2 multi-panel layout answers four complementary questions: group distribution (box), continuous association (scatter with group-specific OLS fits), univariate shape (overlaid histograms), and multivariate association (correlation heatmap). Box plots are preferred over bars for a continuous outcome with non-constant variance; the heatmap is preferable to a pie or table for pairwise correlation structure."
-    }
-  ],
-  "visualization_plan": {
-    "schema_version": "research-figure-plan/1",
-    "case_id": "EXAMPLE-IRIS-VIZ-001",
-    "source": {
-      "path": "iris.csv"
-    },
-    "data_prep": {
-      "missing_tokens": [
-        "",
-        "NA",
-        "N/A",
-        "NaN",
-        "null",
-        "missing",
-        "ND"
-      ],
-      "duplicates": {
-        "action": "flag"
-      },
-      "outliers": {
-        "action": "flag",
-        "method": "iqr",
-        "threshold": 1.5
-      }
-    },
-    "labels": {
-      "species": {
-        "label": "Species"
-      },
-      "sepal_length": {
-        "label": "Sepal length",
-        "unit": "cm"
-      },
-      "sepal_width": {
-        "label": "Sepal width",
-        "unit": "cm"
-      },
-      "petal_length": {
-        "label": "Petal length",
-        "unit": "cm"
-      },
-      "petal_width": {
-        "label": "Petal width",
-        "unit": "cm"
-      }
-    },
-    "accessibility": {
-      "colorblind": true,
-      "grayscale": true,
-      "patterns": true
-    },
-    "include_code": true,
-    "figures": [
-      {
-        "id": "Figure1",
-        "title": "Iris morphology across three species",
-        "rationale": "A 2×2 multi-panel layout answers four complementary questions: group distribution (box), continuous association (scatter with group-specific OLS fits), univariate shape (overlaid histograms), and multivariate association (correlation heatmap). Box plots are preferred over bars for a continuous outcome with non-constant variance; the heatmap is preferable to a pie or table for pairwise correlation structure.",
-        "theme": "report",
-        "size": {
-          "width_mm": 160,
-          "height_mm": 140
-        },
-        "export": {
-          "formats": [
-            "svg"
-          ],
-          "dpi": 300,
-          "svg_text_as_path": true
-        },
-        "layout": {
-          "rows": 2,
-          "cols": 2
-        },
-        "panel_labels": [
-          "A",
-          "B",
-          "C",
-          "D"
-        ],
-        "panels": [
-          {
-            "id": "A",
-            "chart": "box",
-            "question": "Do the three species differ in petal length?",
-            "data": {
-              "x": "species",
-              "y": "petal_length"
-            },
-            "points": true,
-            "show_n": true,
-            "x_tick_rotation": 0,
-            "significance": {
-              "enabled": true,
-              "method": "auto",
-              "correction": "holm",
-              "show": "stars",
-              "alpha": 0.05
-            }
-          },
-          {
-            "id": "B",
-            "chart": "scatter",
-            "question": "How is petal length associated with sepal length within species?",
-            "data": {
-              "x": "sepal_length",
-              "y": "petal_length",
-              "hue": "species"
-            },
-            "regression": {
-              "enabled": true,
-              "group": true
-            },
-            "legend_loc": "lower right",
-            "point_alpha": 0.85
-          },
-          {
-            "id": "C",
-            "chart": "histogram",
-            "question": "What is the distribution of petal width by species?",
-            "data": {
-              "x": "petal_width",
-              "hue": "species"
-            },
-            "bins": 15,
-            "density": false,
-            "legend_loc": "upper right"
-          },
-          {
-            "id": "D",
-            "chart": "corr_heatmap",
-            "question": "What is the correlation structure among the four measurements?",
-            "data": {
-              "variables": [
-                "sepal_length",
-                "sepal_width",
-                "petal_length",
-                "petal_width"
-              ],
-              "method": "pearson"
-            },
-            "show_values": true,
-            "x_tick_rotation": 45
-          }
-        ]
-      }
-    ],
-    "limitations": [
-      "The Iris dataset is a public convenience snapshot used to demonstrate the method; inference is conditional on this dataset and its sampling assumptions.",
-      "Species labels are treated as fixed groups; the figure does not establish a biological mechanism or causal effect."
-    ]
-  },
-  "plot_spec": {
-    "schema_version": "research-figure-plan/1",
-    "case_id": "EXAMPLE-IRIS-VIZ-001",
-    "source": {
-      "path": "iris.csv"
-    },
-    "data_prep": {
-      "missing_tokens": [
-        "",
-        "NA",
-        "N/A",
-        "NaN",
-        "null",
-        "missing",
-        "ND"
-      ],
-      "duplicates": {
-        "action": "flag"
-      },
-      "outliers": {
-        "action": "flag",
-        "method": "iqr",
-        "threshold": 1.5
-      }
-    },
-    "labels": {
-      "species": {
-        "label": "Species"
-      },
-      "sepal_length": {
-        "label": "Sepal length",
-        "unit": "cm"
-      },
-      "sepal_width": {
-        "label": "Sepal width",
-        "unit": "cm"
-      },
-      "petal_length": {
-        "label": "Petal length",
-        "unit": "cm"
-      },
-      "petal_width": {
-        "label": "Petal width",
-        "unit": "cm"
-      }
-    },
-    "accessibility": {
-      "colorblind": true,
-      "grayscale": true,
-      "patterns": true
-    },
-    "include_code": true,
-    "figures": [
-      {
-        "id": "Figure1",
-        "title": "Iris morphology across three species",
-        "rationale": "A 2×2 multi-panel layout answers four complementary questions: group distribution (box), continuous association (scatter with group-specific OLS fits), univariate shape (overlaid histograms), and multivariate association (correlation heatmap). Box plots are preferred over bars for a continuous outcome with non-constant variance; the heatmap is preferable to a pie or table for pairwise correlation structure.",
-        "theme": "report",
-        "size": {
-          "width_mm": 160,
-          "height_mm": 140
-        },
-        "export": {
-          "formats": [
-            "svg"
-          ],
-          "dpi": 300,
-          "svg_text_as_path": true
-        },
-        "layout": {
-          "rows": 2,
-          "cols": 2
-        },
-        "panel_labels": [
-          "A",
-          "B",
-          "C",
-          "D"
-        ],
-        "panels": [
-          {
-            "id": "A",
-            "chart": "box",
-            "question": "Do the three species differ in petal length?",
-            "data": {
-              "x": "species",
-              "y": "petal_length"
-            },
-            "points": true,
-            "show_n": true,
-            "x_tick_rotation": 0,
-            "significance": {
-              "enabled": true,
-              "method": "auto",
-              "correction": "holm",
-              "show": "stars",
-              "alpha": 0.05
-            }
-          },
-          {
-            "id": "B",
-            "chart": "scatter",
-            "question": "How is petal length associated with sepal length within species?",
-            "data": {
-              "x": "sepal_length",
-              "y": "petal_length",
-              "hue": "species"
-            },
-            "regression": {
-              "enabled": true,
-              "group": true
-            },
-            "legend_loc": "lower right",
-            "point_alpha": 0.85
-          },
-          {
-            "id": "C",
-            "chart": "histogram",
-            "question": "What is the distribution of petal width by species?",
-            "data": {
-              "x": "petal_width",
-              "hue": "species"
-            },
-            "bins": 15,
-            "density": false,
-            "legend_loc": "upper right"
-          },
-          {
-            "id": "D",
-            "chart": "corr_heatmap",
-            "question": "What is the correlation structure among the four measurements?",
-            "data": {
-              "variables": [
-                "sepal_length",
-                "sepal_width",
-                "petal_length",
-                "petal_width"
-              ],
-              "method": "pearson"
-            },
-            "show_values": true,
-            "x_tick_rotation": 45
-          }
-        ]
-      }
-    ],
-    "limitations": [
-      "The Iris dataset is a public convenience snapshot used to demonstrate the method; inference is conditional on this dataset and its sampling assumptions.",
-      "Species labels are treated as fixed groups; the figure does not establish a biological mechanism or causal effect."
-    ]
-  },
-  "chart_type": "multi-panel",
-  "theme": "report",
-  "dpi": 300,
-  "figure_count": 1,
-  "figure_caption": "Figure 1. Iris morphology across three species. A: Box plots show Petal length (cm) by Species; boxes mark the median and interquartile range (IQR), whiskers extend to 1.5×IQR, and individual observations are overlaid. Group sample sizes: setosa n=50, versicolor n=50, virginica n=50. Statistical test: Welch ANOVA, p<0.0001. Pairwise comparisons are shown with brackets; p-values are adjusted with Holm correction. Significance markers: * p<0.05, ** p<0.01, *** p<0.001, ns p≥0.05. Panel complete-case n=150; no rows excluded for missing required values. B: Scatter plot of Petal length (cm) against Sepal length (cm); each point is one observation. Colour and marker shape encode Species. Panel complete-case n=150; no rows excluded for missing required values. C: Histograms show the distribution of Petal width (cm) by Species. The y-axis shows counts. All series use shared bin edges. Panel complete-case n=150; no rows excluded for missing required values. D: Heatmap of Pearson correlations among sepal_length, sepal_width, petal_length, petal_width; the colour scale runs from −1 to 1. Cells are annotated with correlation coefficients. Complete-case n=150. Panel complete-case n=150; no rows excluded for missing required values. Data source: iris.csv. Exact duplicate rows in the loaded input table were flagged (2); no rows were removed unless explicitly declared in the plan. Potential outliers were flagged by the declared rule and retained unless explicitly removed. Error bars are defined in each panel description; statistical annotations, when present, are described above. No values were imputed.",
-  "caption_text": "Figure 1. Iris morphology across three species. A: Box plots show Petal length (cm) by Species; boxes mark the median and interquartile range (IQR), whiskers extend to 1.5×IQR, and individual observations are overlaid. Group sample sizes: setosa n=50, versicolor n=50, virginica n=50. Statistical test: Welch ANOVA, p<0.0001. Pairwise comparisons are shown with brackets; p-values are adjusted with Holm correction. Significance markers: * p<0.05, ** p<0.01, *** p<0.001, ns p≥0.05. Panel complete-case n=150; no rows excluded for missing required values. B: Scatter plot of Petal length (cm) against Sepal length (cm); each point is one observation. Colour and marker shape encode Species. Panel complete-case n=150; no rows excluded for missing required values. C: Histograms show the distribution of Petal width (cm) by Species. The y-axis shows counts. All series use shared bin edges. Panel complete-case n=150; no rows excluded for missing required values. D: Heatmap of Pearson correlations among sepal_length, sepal_width, petal_length, petal_width; the colour scale runs from −1 to 1. Cells are annotated with correlation coefficients. Complete-case n=150. Panel complete-case n=150; no rows excluded for missing required values. Data source: iris.csv. Exact duplicate rows in the loaded input table were flagged (2); no rows were removed unless explicitly declared in the plan. Potential outliers were flagged by the declared rule and retained unless explicitly removed. Error bars are defined in each panel description; statistical annotations, when present, are described above. No values were imputed.",
-  "data_profile": {
-    "rows_input": 150,
-    "rows_after_prep": 150,
-    "columns": [
-      {
-        "name": "sepal_length",
-        "dtype": "float64",
-        "n": 150,
-        "missing": 0,
-        "n_unique": 35,
-        "numeric_parse_rate": 1.0,
-        "example": [
-          "5.1",
-          "4.9",
-          "4.7"
-        ]
-      },
-      {
-        "name": "sepal_width",
-        "dtype": "float64",
-        "n": 150,
-        "missing": 0,
-        "n_unique": 23,
-        "numeric_parse_rate": 1.0,
-        "example": [
-          "3.5",
-          "3.0",
-          "3.2"
-        ]
-      },
-      {
-        "name": "petal_length",
-        "dtype": "float64",
-        "n": 150,
-        "missing": 0,
-        "n_unique": 43,
-        "numeric_parse_rate": 1.0,
-        "example": [
-          "1.4",
-          "1.4",
-          "1.3"
-        ]
-      },
-      {
-        "name": "petal_width",
-        "dtype": "float64",
-        "n": 150,
-        "missing": 0,
-        "n_unique": 22,
-        "numeric_parse_rate": 1.0,
-        "example": [
-          "0.2",
-          "0.2",
-          "0.2"
-        ]
-      },
-      {
-        "name": "species",
-        "dtype": "str",
-        "n": 150,
-        "missing": 0,
-        "n_unique": 3,
-        "numeric_parse_rate": 0.0,
-        "example": [
-          "setosa",
-          "setosa",
-          "setosa"
-        ]
-      },
-      {
-        "name": "_outlier_sepal_length",
-        "dtype": "bool",
-        "n": 150,
-        "missing": 0,
-        "n_unique": 1,
-        "numeric_parse_rate": 1.0,
-        "example": [
-          "False",
-          "False",
-          "False"
-        ]
-      },
-      {
-        "name": "_outlier_sepal_width",
-        "dtype": "bool",
-        "n": 150,
-        "missing": 0,
-        "n_unique": 2,
-        "numeric_parse_rate": 1.0,
-        "example": [
-          "False",
-          "False",
-          "False"
-        ]
-      },
-      {
-        "name": "_outlier_petal_length",
-        "dtype": "bool",
-        "n": 150,
-        "missing": 0,
-        "n_unique": 1,
-        "numeric_parse_rate": 1.0,
-        "example": [
-          "False",
-          "False",
-          "False"
-        ]
-      },
-      {
-        "name": "_outlier_petal_width",
-        "dtype": "bool",
-        "n": 150,
-        "missing": 0,
-        "n_unique": 1,
-        "numeric_parse_rate": 1.0,
-        "example": [
-          "False",
-          "False",
-          "False"
-        ]
-      }
-    ],
-    "exact_duplicate_rows_flagged": 2,
-    "duplicates_action": "flag",
-    "duplicate_key": [],
-    "duplicate_rows_dropped": 0,
-    "outlier_action": "flag",
-    "outlier_method": "iqr",
-    "outlier_flags": {
-      "sepal_length": 0,
-      "sepal_width": 4,
-      "petal_length": 0,
-      "petal_width": 0
-    },
-    "outlier_rows_removed": 0,
-    "issues": [],
-    "records": [],
-    "source_meta": {
-      "encoding": "utf-8",
-      "delimiter": ",",
-      "bytes": 4009,
-      "sha256": "e404da8a0348eaa780e968c07a8f4dc90fe90eea54ddceeb5b444ce0caae8d30",
-      "path": "D:\\deepseek 工作区\\weekly-skill\\examples\\iris.csv"
-    },
-    "total_missing": 0
-  },
-  "image_files": [
-    "figures/Figure1.svg"
-  ],
-  "plot_files": [
-    "figures/Figure1.svg"
-  ],
-  "main_figure": {
-    "id": "Figure1",
-    "title": "Iris morphology across three species",
-    "status": "completed",
-    "chart_type": "multi-panel",
-    "panels": [
-      {
-        "id": "A",
-        "label": "A",
-        "chart": "box",
-        "question": "Do the three species differ in petal length?",
-        "status": "completed",
-        "data_variables": {
-          "x": "species",
-          "y": "petal_length",
-          "id": "A"
-        },
-        "n_used": 150,
-        "n_excluded": 0,
-        "encodings": {
-          "x": "species",
-          "y": "petal_length",
-          "hue": null,
-          "color_map": {},
-          "show_points": true,
-          "median_line": true,
-          "whiskers": "1.5 x IQR"
-        },
-        "statistics": [
-          {
-            "kind": "descriptive",
-            "chart": "box",
-            "x": "setosa",
-            "hue": null,
-            "n": 50,
-            "median": 1.5,
-            "q1": 1.4,
-            "q3": 1.5750000000000002,
-            "iqr": 0.17500000000000027,
-            "mean": 1.4620000000000002,
-            "sd": 0.17366399648018407
-          },
-          {
-            "kind": "descriptive",
-            "chart": "box",
-            "x": "versicolor",
-            "hue": null,
-            "n": 50,
-            "median": 4.35,
-            "q1": 4.0,
-            "q3": 4.6,
-            "iqr": 0.5999999999999996,
-            "mean": 4.26,
-            "sd": 0.46991097723995795
-          },
-          {
-            "kind": "descriptive",
-            "chart": "box",
-            "x": "virginica",
-            "hue": null,
-            "n": 50,
-            "median": 5.55,
-            "q1": 5.1,
-            "q3": 5.875,
-            "iqr": 0.7750000000000004,
-            "mean": 5.5520000000000005,
-            "sd": 0.5518946956639834
-          },
-          {
-            "kind": "test",
-            "chart": "box",
-            "result": {
-              "method": "Welch ANOVA",
-              "statistic": 1828.0919450856877,
-              "df": 2,
-              "df2": 78.07295548394265,
-              "p": 2.6933273587151785e-66
-            },
-            "significance": {
-              "enabled": true,
-              "alpha": 0.05,
-              "method": "welch_anova",
-              "omnibus": {
-                "method": "Welch ANOVA",
-                "statistic": 1828.0919450856877,
-                "df": 2,
-                "df2": 78.07295548394265,
-                "p": 2.6933273587151785e-66
-              },
-              "pairs": [
-                {
-                  "comparison": "setosa vs versicolor",
-                  "method": "Welch t-test",
-                  "p_raw": 9.934432957587754e-46,
-                  "i": 0,
-                  "j": 1,
-                  "p_adjusted": 1.986886591517551e-45
-                },
-                {
-                  "comparison": "setosa vs virginica",
-                  "method": "Welch t-test",
-                  "p_raw": 9.269627585345711e-50,
-                  "i": 0,
-                  "j": 2,
-                  "p_adjusted": 2.780888275603713e-49
-                },
-                {
-                  "comparison": "versicolor vs virginica",
-                  "method": "Welch t-test",
-                  "p_raw": 4.900287527398026e-22,
-                  "i": 1,
-                  "j": 2,
-                  "p_adjusted": 4.900287527398026e-22
-                }
-              ],
-              "correction": "holm",
-              "normal": [
-                true,
-                true,
-                true
-              ],
-              "levene_p": 3.1287566394085397e-08,
-              "warnings": []
-            }
-          }
-        ],
-        "warnings": [],
-        "significance": {
-          "enabled": true,
-          "alpha": 0.05,
-          "method": "welch_anova",
-          "omnibus": {
-            "method": "Welch ANOVA",
-            "statistic": 1828.0919450856877,
-            "df": 2,
-            "df2": 78.07295548394265,
-            "p": 2.6933273587151785e-66
-          },
-          "pairs": [
-            {
-              "comparison": "setosa vs versicolor",
-              "method": "Welch t-test",
-              "p_raw": 9.934432957587754e-46,
-              "i": 0,
-              "j": 1,
-              "p_adjusted": 1.986886591517551e-45
-            },
-            {
-              "comparison": "setosa vs virginica",
-              "method": "Welch t-test",
-              "p_raw": 9.269627585345711e-50,
-              "i": 0,
-              "j": 2,
-              "p_adjusted": 2.780888275603713e-49
-            },
-            {
-              "comparison": "versicolor vs virginica",
-              "method": "Welch t-test",
-              "p_raw": 4.900287527398026e-22,
-              "i": 1,
-              "j": 2,
-              "p_adjusted": 4.900287527398026e-22
-            }
-          ],
-          "correction": "holm",
-          "normal": [
-            true,
-            true,
-            true
-          ],
-          "levene_p": 3.1287566394085397e-08,
-          "warnings": []
-        },
-        "labels": {
-          "x": "Species",
-          "y": "Petal length (cm)",
-          "legend": ""
-        },
-        "units": [
-          {
-            "axis": "y",
-            "label": "Petal length",
-            "unit": "cm",
-            "unit_specified": true
-          }
-        ],
-        "unit_warnings": [],
-        "has_legend": false,
-        "has_colorbar": false,
-        "error": null
-      },
-      {
-        "id": "B",
-        "label": "B",
-        "chart": "scatter",
-        "question": "How is petal length associated with sepal length within species?",
-        "status": "completed",
-        "data_variables": {
-          "x": "sepal_length",
-          "y": "petal_length",
-          "hue": "species",
-          "id": "B"
-        },
-        "n_used": 150,
-        "n_excluded": 0,
-        "encodings": {
-          "x": "sepal_length",
-          "y": "petal_length",
-          "hue": "species",
-          "hue_continuous": false,
-          "size": null,
-          "color_map": {
-            "setosa": "#E69F00",
-            "versicolor": "#56B4E9",
-            "virginica": "#009E73"
-          },
-          "marker_map": {
-            "setosa": "o",
-            "versicolor": "s",
-            "virginica": "^"
-          },
-          "regression": true,
-          "identity": false
-        },
-        "statistics": [
-          {
-            "kind": "sample",
-            "n": 150
-          },
-          {
-            "n": 50,
-            "slope": 0.13163168095660452,
-            "intercept": 0.803051805131238,
-            "r": 0.26717575886875716,
-            "p": 0.06069778380113458,
-            "p_value": 0.06069778380113458,
-            "stderr": 0.06852690203067756,
-            "method": "ordinary least squares (OLS)",
-            "kind": "regression",
-            "x": "sepal_length",
-            "y": "petal_length",
-            "hue": "setosa"
-          },
-          {
-            "n": 50,
-            "slope": 0.6864697591764203,
-            "intercept": 0.1851155095287691,
-            "r": 0.7540489585920161,
-            "p": 2.5861895052809295e-10,
-            "p_value": 2.5861895052809295e-10,
-            "stderr": 0.08630708237223046,
-            "method": "ordinary least squares (OLS)",
-            "kind": "regression",
-            "x": "sepal_length",
-            "y": "petal_length",
-            "hue": "versicolor"
-          },
-          {
-            "n": 50,
-            "slope": 0.7500807558749899,
-            "intercept": 0.6104679802955681,
-            "r": 0.8642247329355764,
-            "p": 6.297785758903656e-16,
-            "p_value": 6.297785758903656e-16,
-            "stderr": 0.06302606299048072,
-            "method": "ordinary least squares (OLS)",
-            "kind": "regression",
-            "x": "sepal_length",
-            "y": "petal_length",
-            "hue": "virginica"
-          }
-        ],
-        "warnings": [],
-        "significance": null,
-        "labels": {
-          "x": "Sepal length (cm)",
-          "y": "Petal length (cm)",
-          "legend": "Species"
-        },
-        "units": [
-          {
-            "axis": "x",
-            "label": "Sepal length",
-            "unit": "cm",
-            "unit_specified": true
-          },
-          {
-            "axis": "y",
-            "label": "Petal length",
-            "unit": "cm",
-            "unit_specified": true
-          }
-        ],
-        "unit_warnings": [],
-        "has_legend": true,
-        "has_colorbar": false,
-        "error": null
-      },
-      {
-        "id": "C",
-        "label": "C",
-        "chart": "histogram",
-        "question": "What is the distribution of petal width by species?",
-        "status": "completed",
-        "data_variables": {
-          "x": "petal_width",
-          "hue": "species",
-          "id": "C"
-        },
-        "n_used": 150,
-        "n_excluded": 0,
-        "encodings": {
-          "x": "petal_width",
-          "hue": "species",
-          "bins": [
-            0.1,
-            0.26,
-            0.42000000000000004,
-            0.58,
-            0.74,
-            0.9,
-            1.06,
-            1.2200000000000002,
-            1.3800000000000001,
-            1.54,
-            1.7000000000000002,
-            1.86,
-            2.02,
-            2.18,
-            2.3400000000000003,
-            2.5
-          ],
-          "density": false,
-          "histtype": "overlay"
-        },
-        "statistics": [
-          {
-            "kind": "distribution",
-            "chart": "histogram",
-            "hue": "setosa",
-            "n": 50,
-            "min": 0.1,
-            "max": 0.6
-          },
-          {
-            "kind": "distribution",
-            "chart": "histogram",
-            "hue": "versicolor",
-            "n": 50,
-            "min": 1.0,
-            "max": 1.8
-          },
-          {
-            "kind": "distribution",
-            "chart": "histogram",
-            "hue": "virginica",
-            "n": 50,
-            "min": 1.4,
-            "max": 2.5
-          }
-        ],
-        "warnings": [],
-        "significance": null,
-        "labels": {
-          "x": "Petal width (cm)",
-          "y": "Count",
-          "legend": "Species"
-        },
-        "units": [
-          {
-            "axis": "x",
-            "label": "Petal width",
-            "unit": "cm",
-            "unit_specified": true
-          }
-        ],
-        "unit_warnings": [],
-        "has_legend": true,
-        "has_colorbar": false,
-        "error": null
-      },
-      {
-        "id": "D",
-        "label": "D",
-        "chart": "corr_heatmap",
-        "question": "What is the correlation structure among the four measurements?",
-        "status": "completed",
-        "data_variables": {
-          "id": "D",
-          "variables": [
-            "sepal_length",
-            "sepal_width",
-            "petal_length",
-            "petal_width"
-          ]
-        },
-        "n_used": 150,
-        "n_excluded": 0,
-        "encodings": {
-          "method": "pearson",
-          "variables": [
-            "sepal_length",
-            "sepal_width",
-            "petal_length",
-            "petal_width"
-          ],
-          "color_scale": [
-            -1,
-            1
-          ],
-          "show_values": true
-        },
-        "statistics": [
-          {
-            "kind": "correlation_matrix",
-            "method": "pearson",
-            "variables": [
-              "sepal_length",
-              "sepal_width",
-              "petal_length",
-              "petal_width"
-            ],
-            "n": 150,
-            "min": -0.42844010433053864,
-            "max": 1.0
-          }
-        ],
-        "warnings": [],
-        "significance": null,
-        "labels": {
-          "x": "Variable",
-          "y": "Variable",
-          "legend": ""
-        },
-        "units": [],
-        "unit_warnings": [],
-        "has_legend": false,
-        "has_colorbar": true,
-        "error": null
-      }
-    ],
-    "caption": "Figure 1. Iris morphology across three species. A: Box plots show Petal length (cm) by Species; boxes mark the median and interquartile range (IQR), whiskers extend to 1.5×IQR, and individual observations are overlaid. Group sample sizes: setosa n=50, versicolor n=50, virginica n=50. Statistical test: Welch ANOVA, p<0.0001. Pairwise comparisons are shown with brackets; p-values are adjusted with Holm correction. Significance markers: * p<0.05, ** p<0.01, *** p<0.001, ns p≥0.05. Panel complete-case n=150; no rows excluded for missing required values. B: Scatter plot of Petal length (cm) against Sepal length (cm); each point is one observation. Colour and marker shape encode Species. Panel complete-case n=150; no rows excluded for missing required values. C: Histograms show the distribution of Petal width (cm) by Species. The y-axis shows counts. All series use shared bin edges. Panel complete-case n=150; no rows excluded for missing required values. D: Heatmap of Pearson correlations among sepal_length, sepal_width, petal_length, petal_width; the colour scale runs from −1 to 1. Cells are annotated with correlation coefficients. Complete-case n=150. Panel complete-case n=150; no rows excluded for missing required values. Data source: iris.csv. Exact duplicate rows in the loaded input table were flagged (2); no rows were removed unless explicitly declared in the plan. Potential outliers were flagged by the declared rule and retained unless explicitly removed. Error bars are defined in each panel description; statistical annotations, when present, are described above. No values were imputed.",
-    "caption_title": "Iris morphology across three species",
-    "caption_auto": "Figure 1. Iris morphology across three species. A: Box plots show Petal length (cm) by Species; boxes mark the median and interquartile range (IQR), whiskers extend to 1.5×IQR, and individual observations are overlaid. Group sample sizes: setosa n=50, versicolor n=50, virginica n=50. Statistical test: Welch ANOVA, p<0.0001. Pairwise comparisons are shown with brackets; p-values are adjusted with Holm correction. Significance markers: * p<0.05, ** p<0.01, *** p<0.001, ns p≥0.05. Panel complete-case n=150; no rows excluded for missing required values. B: Scatter plot of Petal length (cm) against Sepal length (cm); each point is one observation. Colour and marker shape encode Species. Panel complete-case n=150; no rows excluded for missing required values. C: Histograms show the distribution of Petal width (cm) by Species. The y-axis shows counts. All series use shared bin edges. Panel complete-case n=150; no rows excluded for missing required values. D: Heatmap of Pearson correlations among sepal_length, sepal_width, petal_length, petal_width; the colour scale runs from −1 to 1. Cells are annotated with correlation coefficients. Complete-case n=150. Panel complete-case n=150; no rows excluded for missing required values. Data source: iris.csv. Exact duplicate rows in the loaded input table were flagged (2); no rows were removed unless explicitly declared in the plan. Potential outliers were flagged by the declared rule and retained unless explicitly removed. Error bars are defined in each panel description; statistical annotations, when present, are described above. No values were imputed.",
-    "formats": [
-      "svg"
-    ],
-    "requested_formats": [
-      "svg"
-    ],
-    "files": {
-      "svg": "figures/Figure1.svg"
-    },
-    "dpi": 300,
-    "dimensions_mm": {
-      "width": 160.0,
-      "height": 140.0
-    },
-    "svg_text_as_path": true,
-    "theme": "report",
-    "font": "DejaVu Sans",
-    "font_warnings": [],
-    "layout": {
-      "rows": 2,
-      "cols": 2
-    },
-    "panel_labels": [
-      "A",
-      "B",
-      "C",
-      "D"
-    ],
-    "source": {
-      "label": "D:\\deepseek 工作区\\weekly-skill\\examples\\iris.csv",
-      "metadata": {
-        "encoding": "utf-8",
-        "delimiter": ",",
-        "bytes": 4009,
-        "sha256": "e404da8a0348eaa780e968c07a8f4dc90fe90eea54ddceeb5b444ce0caae8d30",
-        "path": "D:\\deepseek 工作区\\weekly-skill\\examples\\iris.csv"
-      }
-    },
-    "chart_selection": "A 2×2 multi-panel layout answers four complementary questions: group distribution (box), continuous association (scatter with group-specific OLS fits), univariate shape (overlaid histograms), and multivariate association (correlation heatmap). Box plots are preferred over bars for a continuous outcome with non-constant variance; the heatmap is preferable to a pie or table for pairwise correlation structure.",
-    "save_error": null,
-    "warnings": [],
-    "data_file": "figure_data/Figure1.csv",
-    "map_file": "figure_map/Figure1.json",
-    "code_file": "code/reproduce.py",
-    "accessibility": {
-      "categorical_colors": {
-        "setosa": "#e69f00",
-        "versicolor": "#56b4e9",
-        "virginica": "#009e73"
-      },
-      "n_categories": 3,
-      "redundant_encoding": {
-        "markers_or_shapes": true,
-        "hatches_or_patterns": true
-      },
-      "legend": true,
-      "checks": [
-        {
-          "id": "grayscale_redundancy",
-          "passed": true,
-          "detail": "min luminance difference=0.011151261426000758; redundant=True"
-        },
-        {
-          "id": "colorvision_redundancy",
-          "passed": true,
-          "detail": "min simulated CVD ΔE=16.053458794788227; redundant=True"
-        }
-      ],
-      "min_grayscale_luminance_difference": 0.011151261426000758,
-      "min_simulated_cvd_deltaE": 16.053458794788227,
-      "simulated_cvd_min_deltaE_by_type": {
-        "protanopia": 51.55701815685518,
-        "deuteranopia": 48.864358405765,
-        "tritanopia": 16.053458794788227
-      }
-    }
+    "case_sha256": "4a72856089a2665c98de2835445b151cbbad881d123318efce6997b704322a67"
   },
   "uncertainties": [
     {
       "code": "duplicate_rows",
       "count": 2,
-      "detail": "Exact duplicate rows were flagged; they were retained unless the plan declared a drop key/action."
+      "detail": "Exact duplicate rows were flagged; they were not removed unless the plan declared a key and drop action."
     },
     {
       "code": "outliers_flagged",
       "count": 4,
-      "detail": "Potential outliers were flagged by the declared rule and retained unless the plan declared exclusion/winsorization."
+      "detail": "Potential outliers were flagged; they remain in the analysis unless explicitly excluded by the plan."
+    },
+    {
+      "code": "assumption_not_met",
+      "analysis_id": "A2",
+      "detail": "variance_homogeneity : p=3.129e-08; Brown-Forsythe/Levene (fallback)."
     }
   ],
   "limitations": [
-    "No missing/invalid values were imputed; each panel uses complete cases for its required variables.",
-    "Potential outliers and duplicate records were flagged by the declared rules; they were not removed unless explicitly declared in the plan.",
-    "Significance annotations are based on the selected tests and their assumptions; they are not proof of causation or practical importance.",
-    "This Skill focuses on static, publication-oriented figures; it does not replace experimental design, causal inference, or a full statistical analysis."
+    "No missing values were imputed by the engine; each analysis uses available complete cases for its own variables and records the excluded count.",
+    "Outliers are flagged by default, not deleted; any exclusion/winsorisation must be declared in the plan and is logged.",
+    "Statistical significance is not proof of causation or practical importance; observational designs cannot establish causal effects.",
+    "The engine reports model-based and nonparametric alternatives as appropriate, but the analyst must confirm design, independence, measurement units and multiple-testing policy from the task materials.",
+    "The Iris snapshot is a convenience sample used for method demonstration; inference is conditional on this dataset and sampling assumptions.",
+    "Species labels are treated as fixed groups; the analysis does not establish a biological mechanism."
   ],
   "rules": [
     {
-      "id": "TYPE-DATA",
-      "description": "Match chart type to variable types and analysis question."
+      "id": "ASSUMPTION-CHECK",
+      "description": "Check normality/variance assumptions before choosing parametric tests."
     },
     {
-      "id": "ENCODING",
-      "description": "State what position, length, colour, shape, size and facet encode."
+      "id": "EFFECT-CI",
+      "description": "Report an effect size and confidence interval alongside p-values."
     },
     {
-      "id": "ANNOTATION",
-      "description": "Provide axis labels, units, legend, error definition, n and statistical method."
-    },
-    {
-      "id": "ACCESSIBILITY",
-      "description": "Use colour-blind-safe palettes with shape/hatch/line-style redundancy; check grayscale distinguishability."
-    },
-    {
-      "id": "EXPORT",
-      "description": "Export vector or >=300 dpi raster at the declared physical size; preserve fonts/glyphs."
-    },
-    {
-      "id": "TRACEABLE",
-      "description": "Keep data, plan, code, statistical results and verification with the figure."
+      "id": "MULTIPLE-TESTING",
+      "description": "Adjust post-hoc/multiple comparisons and report both raw and adjusted p-values."
     },
     {
       "id": "NO-IMPUTATION",
-      "description": "Never impute missing values silently."
+      "description": "Do not impute missing outcomes/covariates; document complete-case exclusions."
     }
   ],
   "provenance": {
-    "engine": "figure_forge.py",
-    "engine_version": "1.0.0",
-    "engine_sha256": "a4a1923623904280078eb16e714ace623736305e903252508627335740971b07",
-    "stat_core_sha256": "879b2f86d1fcfac6bc25b79381d22930236e219ad37281b277581fdda807fbd8",
-    "started_at_utc": "2026-12-14T11:42:12Z",
-    "finished_at_utc": "2026-12-14T11:42:13Z",
+    "tool": "stats_analysis.py",
+    "version": "1.0.0",
+    "command": "python.exe D:\\deepseek 工作区\\weekly-skill\\scripts\\stats_analysis.py run --case D:\\deepseek 工作区\\weekly-skill\\examples\\case.json --plan D:\\deepseek 工作区\\weekly-skill\\examples\\plan.json --out D:\\deepseek 工作区\\weekly-skill\\examples\\output --work stats-work\\example_work3",
+    "started_at_utc": "2026-12-14T10:14:41Z",
+    "finished_at_utc": "2026-12-14T10:14:42Z",
     "python": "3.12.14",
     "platform": "Windows-11-10.0.26200-SP0",
-    "matplotlib": "3.11.2",
     "pandas": "3.0.1",
-    "numpy": "2.5.5",
-    "scipy": "1.18.1",
-    "pillow": "13.0.0",
-    "random_seed": 20261214,
-    "plan_sha256": "84a4cf08ecae89166a43f7445a7227551f27899a30b34250674f8cf58b926c61"
+    "numpy": "2.3.5",
+    "scipy_available": false,
+    "script_sha256": "879b2f86d1fcfac6bc25b79381d22930236e219ad37281b277581fdda807fbd8",
+    "plan_sha256": "cb3c876ec341f4d0db2eb163e9fbc3a13df2ad5c55b148d0ab307b4480e3394c",
+    "random_seed": 20261214
   },
   "output_contract": {
     "required_files": [
       "result.json",
       "report.md",
-      "captions.md",
+      "analysis_results.csv",
+      "assumption_checks.csv",
+      "cleaned_data.csv",
       "verification.json"
     ],
     "required_fields": [
       "case_id",
       "status",
       "summary",
-      "figures",
-      "captions",
-      "code",
+      "analyses",
+      "effect_sizes",
+      "assumptions",
       "data_quality",
-      "verification"
+      "verification",
+      "cleaned_rows"
     ]
   },
   "verification": {
@@ -2348,220 +785,138 @@
     "checks": [
       {
         "id": "case_id",
+        "description": "result has a case identifier",
         "passed": true,
-        "detail": "EXAMPLE-IRIS-VIZ-001"
+        "detail": "EXAMPLE-IRIS-001"
       },
       {
-        "id": "figures_present",
+        "id": "analyses_present",
+        "description": "at least one analysis completed",
         "passed": true,
-        "detail": "1 figures"
+        "detail": "2/2 completed"
       },
       {
-        "id": "figures_completed",
+        "id": "all_analyses_completed",
+        "description": "no declared analysis failed",
         "passed": true,
-        "detail": "completed=1/1"
+        "detail": "2 completed, 0 failed"
       },
       {
-        "id": "panels_completed",
+        "id": "p_value_range",
+        "description": "all reported primary/testing p-values are in [0,1]",
         "passed": true,
-        "detail": "completed=4/4"
+        "detail": "7 p-values checked"
       },
       {
-        "id": "figure_files:Figure1",
+        "id": "confidence_intervals",
+        "description": "reported 95% CIs contain their point estimates",
         "passed": true,
-        "detail": "formats=['svg']; files=['svg']; missing_formats=[]; missing_files=[]"
+        "detail": "checked effect sizes and estimates"
       },
       {
-        "id": "svg_header:Figure1",
+        "id": "contract_fields",
+        "description": "required output_contract result fields are present",
         "passed": true,
-        "detail": "SVG XML header"
+        "detail": "none"
       },
       {
-        "id": "figure_data:Figure1",
+        "id": "file:analysis_results",
+        "description": "output artifact exists",
         "passed": true,
-        "detail": "figure_data/Figure1.csv"
+        "detail": "analysis_results.csv"
       },
       {
-        "id": "caption:Figure1",
+        "id": "file:assumption_checks",
+        "description": "output artifact exists",
         "passed": true,
-        "detail": "1614 chars"
+        "detail": "assumption_checks.csv"
       },
       {
-        "id": "axis_labels:Figure1",
+        "id": "file:coefficients",
+        "description": "output artifact exists",
         "passed": true,
-        "detail": "x/y labels present"
+        "detail": "coefficients.csv"
       },
       {
-        "id": "p_values:Figure1",
+        "id": "file:posthoc",
+        "description": "output artifact exists",
         "passed": true,
-        "detail": "all reported p-values in [0,1]"
+        "detail": "posthoc.csv"
       },
       {
-        "id": "accessibility:Figure1:grayscale_redundancy",
-        "passed": true,
-        "detail": "min luminance difference=0.011151261426000758; redundant=True"
-      },
-      {
-        "id": "accessibility:Figure1:colorvision_redundancy",
-        "passed": true,
-        "detail": "min simulated CVD ΔE=16.053458794788227; redundant=True"
-      },
-      {
-        "id": "file:captions.md",
-        "passed": true,
-        "detail": "captions.md"
-      },
-      {
-        "id": "file:figure_plan.json",
-        "passed": true,
-        "detail": "figure_plan.json"
-      },
-      {
-        "id": "file:data_quality.json",
+        "id": "file:data_quality",
+        "description": "output artifact exists",
         "passed": true,
         "detail": "data_quality.json"
       },
       {
-        "id": "file:source_snapshot.csv",
-        "passed": true,
-        "detail": "source_snapshot.csv"
-      },
-      {
-        "id": "file:cleaned_data.csv",
+        "id": "file:cleaned_data",
+        "description": "output artifact exists",
         "passed": true,
         "detail": "cleaned_data.csv"
       },
       {
-        "id": "file:code/reproduce.py",
-        "passed": true,
-        "detail": "code/reproduce.py"
-      },
-      {
-        "id": "file:code/figure_forge.py",
-        "passed": true,
-        "detail": "code/figure_forge.py"
-      },
-      {
-        "id": "file:code/stat_core.py",
-        "passed": true,
-        "detail": "code/stat_core.py"
-      },
-      {
-        "id": "file:code/figure_plan_portable.json",
-        "passed": true,
-        "detail": "code/figure_plan_portable.json"
-      },
-      {
-        "id": "contract_fields",
-        "passed": true,
-        "detail": "all required result fields present"
-      },
-      {
         "id": "contract_files",
+        "description": "files declared by output_contract exist",
         "passed": true,
-        "detail": "required files available (late result/verification/report expected)"
+        "detail": "result.json, report.md, analysis_results.csv, assumption_checks.csv, cleaned_data.csv, verification.json"
       },
       {
         "id": "report_file",
+        "description": "human-readable report exists",
         "passed": true,
         "detail": "report.md"
       }
     ],
     "verification_file": "verification.json"
   },
+  "cleaned_rows": 150,
   "contract_gaps": [],
   "outputs": {
-    "files": [
-      "captions.md",
-      "case_snapshot.json",
-      "cleaned_data.csv",
-      "code/figure_forge.py",
-      "code/figure_plan_portable.json",
-      "code/README.md",
-      "code/reproduce.py",
-      "code/stat_core.py",
-      "data_quality.json",
-      "figure_data/Figure1.csv",
-      "figure_map/Figure1.json",
-      "figure_plan.json",
-      "figures/Figure1.svg",
-      "report.md",
-      "run.log",
-      "source_snapshot.csv",
-      "result.json",
-      "verification.json"
-    ],
-    "by_path": {
-      "captions.md": {
-        "bytes": 1677,
-        "sha256": "d25da5f29f2d2b6e5e4e6b604507fed35c21c81c815c7d1a4bcf4adfdb298ccc"
-      },
-      "case_snapshot.json": {
-        "bytes": 930,
-        "sha256": "b03a43894eda2adcb78bdeeb36b818237c480596df6243db1a1f9a285e27d595"
-      },
-      "cleaned_data.csv": {
-        "bytes": 8749,
-        "sha256": "309260a4926bc2699dad85777cb7baa8927b3d3b458ffe7fefa02d8f386ab6df"
-      },
-      "code/figure_forge.py": {
-        "bytes": 173534,
-        "sha256": "a4a1923623904280078eb16e714ace623736305e903252508627335740971b07"
-      },
-      "code/figure_plan_portable.json": {
-        "bytes": 4069,
-        "sha256": "3e094658bf41e3afe581cf3bd119b3941718bda77d5dd724c01572c3751fee25"
-      },
-      "code/README.md": {
-        "bytes": 203,
-        "sha256": "7bb75c04954193ae7c55bbf0d21ae1476fabf2f4d1ccddd8cefb93c086fbd7d7"
-      },
-      "code/reproduce.py": {
-        "bytes": 498,
-        "sha256": "bfadab05ced79125e002e5056f1ed0739412e155c470fe55f4d1baf241b0c6c0"
-      },
-      "code/stat_core.py": {
-        "bytes": 136111,
-        "sha256": "879b2f86d1fcfac6bc25b79381d22930236e219ad37281b277581fdda807fbd8"
-      },
-      "data_quality.json": {
-        "bytes": 2952,
-        "sha256": "d843e8bca19139e4554c48af84d66ba9dab91512a0c6a76ae6634177c9071a67"
-      },
-      "figure_data/Figure1.csv": {
-        "bytes": 19616,
-        "sha256": "71d4a87f532ca6811ba4fc9ff010bd9d425a9a4673b777eaa996aee165dcd0cb"
-      },
-      "figure_map/Figure1.json": {
-        "bytes": 17191,
-        "sha256": "7fe561fead4ec0df7c69a01336f7a162dd4510477c78bf4d42e99099ac065f39"
-      },
-      "figure_plan.json": {
-        "bytes": 4054,
-        "sha256": "c6c20c21d1911bd473cb1e15a31718008f0f167b6ae46e892f43d5f9cff3bb4d"
-      },
-      "figures/Figure1.svg": {
-        "bytes": 331062,
-        "sha256": "d03fa4c001d2a5506e86396fbf4d38a3b485340501c532488ae301a47e503866"
-      },
-      "report.md": {
-        "bytes": 7645,
-        "sha256": "0924d8f73081dc185cecc25107981e09839658f58d923aab42fbe148a03182a9"
-      },
-      "run.log": {
-        "bytes": 183,
-        "sha256": "0d64d7b3aafc41b75c6e90cba21a240fec92b603a5152c7b55c747a1d50209b3"
-      },
-      "source_snapshot.csv": {
-        "bytes": 4009,
-        "sha256": "e404da8a0348eaa780e968c07a8f4dc90fe90eea54ddceeb5b444ce0caae8d30"
-      },
-      "result.json": {
-        "path": "result.json"
-      },
-      "verification.json": {
-        "path": "verification.json"
-      }
+    "report_md": {
+      "path": "report.md",
+      "bytes": 3907,
+      "sha256": "7b7352ff4e8c1a786b40c75eed4a36713beeeaac5b834bada74c046f46b0b255"
+    },
+    "analysis_results": {
+      "path": "analysis_results.csv",
+      "bytes": 632,
+      "sha256": "faff68623f66c97f1ab5bcd332a45ca514f5404c82ecd90afecdfe74f95c1697"
+    },
+    "assumption_checks": {
+      "path": "assumption_checks.csv",
+      "bytes": 436,
+      "sha256": "183cbecd0cec1057ae963a88f4850b7e5b8b1b6dffb1038a442c194135237d3f"
+    },
+    "coefficients": {
+      "path": "coefficients.csv",
+      "bytes": 112,
+      "sha256": "bcea107094373f0086d05aa0ae9bfc992f180510ba68af31a33608eb1f68d71c"
+    },
+    "posthoc": {
+      "path": "posthoc.csv",
+      "bytes": 905,
+      "sha256": "d6e5daea1e7a16f62b3b7a13d8b1a6b3730003b1257a0ec6ed1d50a7446242ff"
+    },
+    "data_quality": {
+      "path": "data_quality.json",
+      "bytes": 2952,
+      "sha256": "d843e8bca19139e4554c48af84d66ba9dab91512a0c6a76ae6634177c9071a67"
+    },
+    "cleaned_data": {
+      "path": "cleaned_data.csv",
+      "bytes": 5067,
+      "sha256": "bd80837e744936ff753c13a2db1d537fe6d483b4e252212f2738be9303c22c67"
+    },
+    "figure:A2.svg": {
+      "path": "figures/A2.svg",
+      "bytes": 12825,
+      "sha256": "9ae7c09e718aaee07a06d98d99a032046b4236717ab5f5196d0b7597597f68fb"
+    },
+    "run_log": {
+      "path": "run.log",
+      "bytes": 224,
+      "sha256": "1933947186d6bfbe7d545557170c02ca9c754682733974a79c5eb13edc9c3675"
     },
     "result_json": {
       "path": "result.json"
@@ -2569,26 +924,5 @@
     "verification": {
       "path": "verification.json"
     }
-  },
-  "output_files": [
-    "captions.md",
-    "case_snapshot.json",
-    "cleaned_data.csv",
-    "code/figure_forge.py",
-    "code/figure_plan_portable.json",
-    "code/README.md",
-    "code/reproduce.py",
-    "code/stat_core.py",
-    "data_quality.json",
-    "figure_data/Figure1.csv",
-    "figure_map/Figure1.json",
-    "figure_plan.json",
-    "figures/Figure1.svg",
-    "report.md",
-    "run.log",
-    "source_snapshot.csv",
-    "result.json",
-    "verification.json"
-  ],
-  "verification_passed": true
+  }
 }

@@ -1,46 +1,48 @@
-# 示例：Iris 形态多面板图（非官方固定案例）
+# 示例：Iris 贝兹德克校正版（非正式案例）
 
-> **这是公开方法示例，不是组织方固定案例、白板或官方评分依据。**  
-> 数据是 UCI Iris 的 150 行 Bezdek-corrected 快照；示例图/结果只用于展示 Figure Forge 的接口、编码、图注和证据。
+> **本目录是方法示例，不是官方固定案例、不是白板答案，也不是平台评分证据。**  
+> 数据为公开的 UCI Iris 150 行 Bezdek-corrected 快照；只用于演示完整调用和结果审查。
 
 ## 文件
 
 | 文件 | 说明 |
 |---|---|
-| `iris.csv` | 150 行：`sepal_length, sepal_width, petal_length, petal_width, species` |
-| `case.json` | 示例 case_id、任务描述、输出契约 |
-| `task.md` | 示例任务说明 |
-| `plan.json` | 2×2 多面板的实际 figure plan |
-| `output/` | 引擎实际运行结果：SVG、图注、报告、数据、代码、验证 |
+| `iris.csv` | 150 行；`sepal_length,sepal_width,petal_length,petal_width,species` |
+| `case.json` | 示例 case_id、任务说明、输出契约 |
+| `task.md` | 示例任务书 |
+| `plan.json` | 包含描述统计 + 三组比较的实际计划 |
+| `output/` | 由 `stats_analysis.py` 实际运行生成的结果、报告、表、SVG 图和校验 |
 
 ## 复跑
 
 ```bash
-# 在 Skill 根目录
-python3 scripts/figure_forge.py inspect --case examples/case.json --work /tmp/iris-viz-work
-python3 scripts/figure_forge.py run \
+# 在 stats-skill 根目录
+python3 scripts/stats_analysis.py inspect \
+  --case examples/case.json --work /tmp/iris_work
+python3 scripts/stats_analysis.py run \
   --case examples/case.json --plan examples/plan.json \
-  --out examples/output --work /tmp/iris-viz-work
-python3 scripts/figure_forge.py verify --result examples/output/result.json
+  --out examples/output --work /tmp/iris_work
+python3 scripts/stats_analysis.py verify \
+  --result examples/output/result.json --out /tmp/iris_verify.json
 ```
 
-## 示例包含什么
+## 示例实际做了什么
 
-- **A**：petal_length × species 箱线图；原始点、n=50/组、Welch ANOVA、Holm pairwise 显著性括号；
-- **B**：petal_length × sepal_length 散点图；颜色+形状编码 species，按组 OLS 拟合；
-- **C**：petal_width × species 直方图；共享 bin、图例、颜色 + hatch；
-- **D**：四个测量变量的 Pearson 相关热图；-1..1 色标、数值标注、colorbar；
-- 160×140 mm，report 主题，A–D 面板编号，单位、n、误差/统计定义，自动图注；
-- 输出 `result.json`、`report.md`、`captions.md`、`figure_plan.json`、`data_quality.json`、`source_snapshot.csv`、`cleaned_data.csv`、`figure_data/`、`figure_map/`、`code/`、`verification.json`、`run.log`。
+- 对四个测量变量按 species 做描述统计；
+- 检查 petal_length 三组分布的正态性与方差齐性；
+- 由于方差齐性不满足（Levene/Brown-Forsythe p≈3.1e-8），auto 选择 **Welch ANOVA**；
+- 报告 η² 及 bootstrap 95% CI；
+- 对三组做 Welch 两两比较，Holm 校正，报告 raw/调整 p、Hedges' g 及 95% CI；
+- 保留完整数据质量审计：重复行仅标记（未删除），sepal_width 的 4 个 IQR 异常点仅标记（未删除）；
+- 生成 `result.json`、`report.md`、`analysis_results.csv`、`assumption_checks.csv`、`assumption`/`posthoc` 表、`data_quality.json`、`cleaned_data.csv`、`figures/A2.svg` 和 `verification.json`。
 
-## 实际运行摘要
+## 参考数值（以 `output/result.json` 为准）
 
-最终示例（以 `output/result.json` 为准）：
+- 输入 150 行；完成 2 个 analysis；`status=completed`，`verification_passed=true`。
+- Welch ANOVA：F≈1828.09，df=(2, 78.07)，p≈2.69e-66。
+- η²≈0.9414，bootstrap 95% CI≈[0.9291, 0.9557]。
+- 三组事后 Welch 比较（Holm）均显著；具体 p、效应量与 CI 见 `output/posthoc.csv`。
+- 正态性检查（无 SciPy 时 Jarque-Bera 回退）三组 p 均>0.05；方差齐性 p≈3.1e-8，因此不使用等方差 ANOVA。
+- 重复行标记 2 行（一对完全重复）；sepal_width 异常标记 4 个；未在分析中删除。
 
-- `status=completed`，`verification_passed=true`；1 张图、4 个 panels；
-- A 的方差齐性检验不满足（Levene/Brown–Forsythe p≈3.1e-8），引擎自动使用 Welch ANOVA（p≈2.7e-66），事后 Welch 比较用 Holm 校正；
-- 图上每组 n=50；重复行（2 行标记）和 sepal_width 的 4 个 IQR 异常点仅标记、未删除；
-- 可访问性：分类颜色使用 Okabe–Ito，scatter 有 shape 冗余、hist 有 hatch 冗余；模拟色觉最差 ΔE≈16.05；灰度亮度最小差≈0.011，因冗余编码被判为通过；
-- 示例故意只导出 SVG（文本），以保证 Skill 提交包不含二进制；把 `export.formats` 加入 `pdf`/`png` 即可（已在临时测试中对 300 dpi PNG、PDF 字体嵌入进行验证）。
-
-> 本示例的 150 行与数据快照来自公开 UCI；它是方法验证，不代表官方隐藏案例结果。
+> 数据集仅用于方法展示。正式评估以平台注入的 3 个固定案例和外部 Harbor 验证器为准。
