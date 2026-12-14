@@ -1,0 +1,27 @@
+{
+  "case_id": "EXAMPLE-IRIS-VIZ-001",
+  "title": "Illustrative example: Iris morphology figure (not an official case)",
+  "task": "Build a publication-oriented figure of Iris morphology: show petal length by species with individual observations and adjusted pairwise comparisons, a species-coloured scatter plot with regression fits, histograms of petal width, and a correlation heatmap. Include units, sample sizes, captions and export evidence.",
+  "dataset": {
+    "path": "iris.csv",
+    "source": "UCI Iris, Bezdek-corrected 150-row variant; public illustrative snapshot"
+  },
+  "output_contract": {
+    "required_files": [
+      "result.json",
+      "report.md",
+      "captions.md",
+      "verification.json"
+    ],
+    "required_fields": [
+      "case_id",
+      "status",
+      "summary",
+      "figures",
+      "captions",
+      "code",
+      "data_quality",
+      "verification"
+    ]
+  }
+}

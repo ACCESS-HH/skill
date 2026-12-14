@@ -1,0 +1,7 @@
+figure_forge v1.0.0 started 2026-12-14T11:42:12Z
+case_id=EXAMPLE-IRIS-VIZ-001
+rows_input=150 rows_after_prep=150
+include_code=True
+figures=1
+status=completed
+verification_passed=True

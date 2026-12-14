@@ -1,0 +1,75 @@
+{
+  "schema_version": "research-figure-plan/1",
+  "case_id": "EXAMPLE-IRIS-VIZ-001",
+  "source": {
+    "path": "iris.csv"
+  },
+  "data_prep": {
+    "missing_tokens": ["", "NA", "N/A", "NaN", "null", "missing", "ND"],
+    "duplicates": {"action": "flag"},
+    "outliers": {"action": "flag", "method": "iqr", "threshold": 1.5}
+  },
+  "labels": {
+    "species": {"label": "Species"},
+    "sepal_length": {"label": "Sepal length", "unit": "cm"},
+    "sepal_width": {"label": "Sepal width", "unit": "cm"},
+    "petal_length": {"label": "Petal length", "unit": "cm"},
+    "petal_width": {"label": "Petal width", "unit": "cm"}
+  },
+  "accessibility": {"colorblind": true, "grayscale": true, "patterns": true},
+  "include_code": true,
+  "figures": [
+    {
+      "id": "Figure1",
+      "title": "Iris morphology across three species",
+      "rationale": "A 2×2 multi-panel layout answers four complementary questions: group distribution (box), continuous association (scatter with group-specific OLS fits), univariate shape (overlaid histograms), and multivariate association (correlation heatmap). Box plots are preferred over bars for a continuous outcome with non-constant variance; the heatmap is preferable to a pie or table for pairwise correlation structure.",
+      "theme": "report",
+      "size": {"width_mm": 160, "height_mm": 140},
+      "export": {"formats": ["svg"], "dpi": 300, "svg_text_as_path": true},
+      "layout": {"rows": 2, "cols": 2},
+      "panel_labels": ["A", "B", "C", "D"],
+      "panels": [
+        {
+          "id": "A",
+          "chart": "box",
+          "question": "Do the three species differ in petal length?",
+          "data": {"x": "species", "y": "petal_length"},
+          "points": true,
+          "show_n": true,
+          "x_tick_rotation": 0,
+          "significance": {"enabled": true, "method": "auto", "correction": "holm", "show": "stars", "alpha": 0.05}
+        },
+        {
+          "id": "B",
+          "chart": "scatter",
+          "question": "How is petal length associated with sepal length within species?",
+          "data": {"x": "sepal_length", "y": "petal_length", "hue": "species"},
+          "regression": {"enabled": true, "group": true},
+          "legend_loc": "lower right",
+          "point_alpha": 0.85
+        },
+        {
+          "id": "C",
+          "chart": "histogram",
+          "question": "What is the distribution of petal width by species?",
+          "data": {"x": "petal_width", "hue": "species"},
+          "bins": 15,
+          "density": false,
+          "legend_loc": "upper right"
+        },
+        {
+          "id": "D",
+          "chart": "corr_heatmap",
+          "question": "What is the correlation structure among the four measurements?",
+          "data": {"variables": ["sepal_length", "sepal_width", "petal_length", "petal_width"], "method": "pearson"},
+          "show_values": true,
+          "x_tick_rotation": 45
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "The Iris dataset is a public convenience snapshot used to demonstrate the method; inference is conditional on this dataset and its sampling assumptions.",
+    "Species labels are treated as fixed groups; the figure does not establish a biological mechanism or causal effect."
+  ]
+}
