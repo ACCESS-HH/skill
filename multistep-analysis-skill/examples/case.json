@@ -1,0 +1,40 @@
+{
+  "case_id": "EXAMPLE-MULTISTEP-001",
+  "title": "Illustrative multistep analysis: Iris petal length",
+  "task": "Using the supplied Iris snapshot, clean the data without imputation, document missing/duplicate/outlier checks, describe the four measurements, compare petal length across species with assumption checks and Holm-adjusted pairwise comparisons, produce a two-panel figure, and write a report whose numbers come from the same run.",
+  "dataset": {
+    "path": "iris.csv",
+    "source": "UCI Iris, Bezdek-corrected 150-row variant; public illustrative snapshot, not an official fixed case"
+  },
+  "resources": ["iris.csv"],
+  "output_contract": {
+    "required_files": [
+      "result.json",
+      "report.md",
+      "captions.md",
+      "cleaned.csv",
+      "cleaned_data.csv",
+      "analysis_results.csv",
+      "assumption_checks.csv",
+      "figures/Figure1.svg",
+      "verification.json"
+    ],
+    "required_fields": [
+      "case_id",
+      "status",
+      "summary",
+      "cleaned_rows",
+      "missing_cells",
+      "duplicate_rows_removed",
+      "outlier_flag_cells",
+      "primary_p_value",
+      "analyses",
+      "figures",
+      "captions",
+      "report",
+      "verification",
+      "code",
+      "data_quality"
+    ]
+  }
+}

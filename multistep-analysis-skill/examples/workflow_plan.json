@@ -1,0 +1,42 @@
+{
+  "schema_version": "multistep-analysis-workflow/1",
+  "case_id": "EXAMPLE-MULTISTEP-001",
+  "stages": [
+    {
+      "name": "clean",
+      "engine": "clean",
+      "plan": "plans/clean_plan.json",
+      "required": true
+    },
+    {
+      "name": "stats",
+      "engine": "stats",
+      "plan": "plans/stats_plan.json",
+      "use_cleaned": true,
+      "required": true
+    },
+    {
+      "name": "figures",
+      "engine": "figures",
+      "plan": "plans/figure_plan.json",
+      "use_cleaned": true,
+      "required": true
+    }
+  ],
+  "report": {
+    "template_path": "report_template.md",
+    "append_evidence": false,
+    "append_limitations": false,
+    "notes": [
+      "The final run was produced from the same stage outputs by Analysis Forge; no report numbers were entered by hand."
+    ]
+  },
+  "contract_map": {
+    "primary_p_value": "{{stats.analyses[1].primary_test.p}}"
+  },
+  "limitations": [
+    "This is a public illustrative example, not an official fixed case.",
+    "The Iris snapshot is a convenience sample; inference is conditional on its sampling assumptions.",
+    "Associations are not causal effects."
+  ]
+}

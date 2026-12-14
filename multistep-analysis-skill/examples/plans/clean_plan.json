@@ -1,0 +1,29 @@
+﻿{
+  "schema_version": "science-clean-plan/1",
+  "case_id": "EXAMPLE-MULTISTEP-001",
+  "source": {"path": "../iris.csv", "encoding": "auto"},
+  "include_unlisted": false,
+  "use_default_missing": true,
+  "treat_sentinels_as_missing": true,
+  "columns": [
+    {"name": "sepal_length", "source": "sepal_length", "type": "number", "role": "metric"},
+    {"name": "sepal_width", "source": "sepal_width", "type": "number", "role": "metric"},
+    {"name": "petal_length", "source": "petal_length", "type": "number", "role": "metric"},
+    {"name": "petal_width", "source": "petal_width", "type": "number", "role": "metric"},
+    {"name": "species", "source": "species", "type": "string", "role": "dimension"}
+  ],
+  "duplicates": {"enabled": true, "action": "flag"},
+  "anomalies": {
+    "enabled": true, "method": "both", "threshold": 3.5, "min_n": 6,
+    "iqr_factor": 1.5, "flag_only": true, "fields": "all_numeric"
+  },
+  "outputs": {"include_provenance_columns": true},
+  "rules": [
+    {"id": "R1", "description": "Read the supplied Iris snapshot without imputation.", "source": "task.md"},
+    {"id": "R2", "description": "Retain exact duplicate rows and flag them; do not drop without a declared key/action.", "source": "task.md"},
+    {"id": "R3", "description": "Flag IQR/robust-z outliers; do not delete or alter observations.", "source": "task.md"}
+  ],
+  "limitations": [
+    "The public Iris snapshot is an illustrative dataset; cleaning rules are deliberately conservative and do not imply missingness mechanisms."
+  ]
+}

@@ -1,0 +1,9 @@
+# Required
+pandas>=2.0
+numpy>=1.24
+matplotlib>=3.7
+
+# Optional (used when available; stats core has fallbacks for several methods)
+# scipy>=1.10
+# pillow>=10
+# openpyxl>=3.1

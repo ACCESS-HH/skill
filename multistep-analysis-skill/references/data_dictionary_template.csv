@@ -1,0 +1,7 @@
+field,source_column,type,unit,target_unit,missing_codes,min,max,allowed_values,required,primary_key,description,qc_note
+sample_id,Sample ID,string,,,,,,,true,true,Sample identifier,Use exactly as supplied after trim
+analyte,Analyte,string,,,,,,,true,,Measured analyte,Include in duplicate key if per-analyte
+value,Value,number,mg/L,mg/L,"NA;ND;-999",0,200,,true,,Measured concentration,"No imputation; keep and flag QC violations"
+unit_original,Unit,unit,,,,,,,true,,Original unit,Preserve source unit in audit
+date,Date,date,,,,,,,true,,Measurement date,ISO output preserves source row
+note,Note,string,,,,,,,false,,Free-text note,Do not treat 'not detected' in free text as missing by default

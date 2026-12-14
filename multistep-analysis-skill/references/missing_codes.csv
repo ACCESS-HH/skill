@@ -1,0 +1,26 @@
+token,default_reason,notes
+,empty,blank or whitespace-only cell
+NA,not_recorded,not applicable / not recorded
+N/A,not_recorded,not recorded
+NaN,not_recorded,not recorded
+null,not_recorded,not recorded
+none,missing,missing marker
+missing,missing,missing marker
+not available,not_recorded,not recorded
+not reported,not_recorded,not recorded
+ND,not_detected,not detected
+N.D.,not_detected,not detected
+n.d,not_detected,not detected
+not detected,not_detected,not detected
+not found,not_detected,not detected
+BDL,below_lod,below detection limit
+BLD,below_lod,below detection limit
+<LOD,below_lod,below detection limit
+<LOQ,below_loq,below quantification limit
+BLQ,below_loq,below quantification limit
+trace,below_lod,detected but below quantification; confirm with workorder
+-,not_recorded,not recorded
+-999,sentinel_suspect,confirm against data dictionary; never treat as a real measure
+-9999,sentinel_suspect,confirm against data dictionary
+-8888,sentinel_suspect,confirm against data dictionary
+0,,valid literal zero; NOT missing by default

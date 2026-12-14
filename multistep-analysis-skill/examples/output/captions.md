@@ -1,0 +1,5 @@
+# Figure captions
+
+## Figure1 — Iris petal length and its relationship with sepal length
+
+Figure 1. Iris petal length and its relationship with sepal length. A: Box plots show Petal length (cm) by Species; boxes mark the median and interquartile range (IQR), whiskers extend to 1.5×IQR, and individual observations are overlaid. Group sample sizes: setosa n=50, versicolor n=50, virginica n=50. Statistical test: Welch ANOVA, p<0.0001. Pairwise comparisons are shown with brackets; p-values are adjusted with Holm correction. Significance markers: * p<0.05, ** p<0.01, *** p<0.001, ns p≥0.05. Panel complete-case n=150; no rows excluded for missing required values. B: Scatter plot of Petal length (cm) against Sepal length (cm); each point is one observation. Colour and marker shape encode Species. Panel complete-case n=150; no rows excluded for missing required values. Data source: cleaned.csv. Potential outliers were flagged by the declared rule and retained unless explicitly removed. Error bars are defined in each panel description; statistical annotations, when present, are described above. No values were imputed.
