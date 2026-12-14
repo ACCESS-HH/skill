@@ -1,0 +1,95 @@
+{
+  "schema_version": "stats-analysis-verification/1",
+  "case_id": "EXAMPLE-IRIS-001",
+  "result_path": "result.json",
+  "result_sha256": "abe2db7a5dea931b359089339da98cbfdaad22b624d5031ac27ea99ec3308b6d",
+  "passed": true,
+  "checks": [
+    {
+      "id": "case_id",
+      "description": "result has a case identifier",
+      "passed": true,
+      "detail": "EXAMPLE-IRIS-001"
+    },
+    {
+      "id": "analyses_present",
+      "description": "at least one analysis completed",
+      "passed": true,
+      "detail": "2/2 completed"
+    },
+    {
+      "id": "all_analyses_completed",
+      "description": "no declared analysis failed",
+      "passed": true,
+      "detail": "2 completed, 0 failed"
+    },
+    {
+      "id": "p_value_range",
+      "description": "all reported primary/testing p-values are in [0,1]",
+      "passed": true,
+      "detail": "7 p-values checked"
+    },
+    {
+      "id": "confidence_intervals",
+      "description": "reported 95% CIs contain their point estimates",
+      "passed": true,
+      "detail": "checked effect sizes and estimates"
+    },
+    {
+      "id": "contract_fields",
+      "description": "required output_contract result fields are present",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "id": "file:analysis_results",
+      "description": "output artifact exists",
+      "passed": true,
+      "detail": "analysis_results.csv"
+    },
+    {
+      "id": "file:assumption_checks",
+      "description": "output artifact exists",
+      "passed": true,
+      "detail": "assumption_checks.csv"
+    },
+    {
+      "id": "file:coefficients",
+      "description": "output artifact exists",
+      "passed": true,
+      "detail": "coefficients.csv"
+    },
+    {
+      "id": "file:posthoc",
+      "description": "output artifact exists",
+      "passed": true,
+      "detail": "posthoc.csv"
+    },
+    {
+      "id": "file:data_quality",
+      "description": "output artifact exists",
+      "passed": true,
+      "detail": "data_quality.json"
+    },
+    {
+      "id": "file:cleaned_data",
+      "description": "output artifact exists",
+      "passed": true,
+      "detail": "cleaned_data.csv"
+    },
+    {
+      "id": "contract_files",
+      "description": "files declared by output_contract exist",
+      "passed": true,
+      "detail": "result.json, report.md, analysis_results.csv, assumption_checks.csv, cleaned_data.csv, verification.json"
+    },
+    {
+      "id": "report_file",
+      "description": "human-readable report exists",
+      "passed": true,
+      "detail": "report.md"
+    }
+  ],
+  "checked_at_utc": "2026-12-14T10:14:42Z",
+  "tool_version": "1.0.0"
+}

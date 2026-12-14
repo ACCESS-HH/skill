@@ -1,0 +1,30 @@
+{
+  "case_id": "EXAMPLE-IRIS-001",
+  "title": "Illustrative example: petal length across Iris species (not an official case)",
+  "task": "Using the supplied Iris snapshot (Bezdek-corrected version), describe petal_length by species and test whether the three species differ. Check distributional assumptions, report a design-appropriate effect size with a 95% confidence interval, apply a multiple-comparison correction for pairwise post-hoc tests, and state the limits of interpretation. Do not impute missing outcomes.",
+  "dataset": {
+    "path": "iris.csv",
+    "source": "UCI Iris, Bezdek-corrected 150-row variant; included as a public illustrative snapshot"
+  },
+  "output_contract": {
+    "required_files": [
+      "result.json",
+      "report.md",
+      "analysis_results.csv",
+      "assumption_checks.csv",
+      "cleaned_data.csv",
+      "verification.json"
+    ],
+    "required_fields": [
+      "case_id",
+      "status",
+      "summary",
+      "analyses",
+      "effect_sizes",
+      "assumptions",
+      "data_quality",
+      "verification",
+      "cleaned_rows"
+    ]
+  }
+}

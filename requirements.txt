@@ -1,0 +1,9 @@
+# Required
+pandas>=2.0
+numpy>=1.24
+
+# Optional: exact Shapiro-Wilk / Tukey and Excel input.
+# The engine runs without these, using internal t/F/chi-square distributions
+# and documenting the fallback in result.json.provenance.
+# scipy>=1.10
+# openpyxl>=3.1

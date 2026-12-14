@@ -1,0 +1,5 @@
+analysis_id,test,group,method,statistic,df,p_value,conclusion
+A2,normality,group_1,Jarque-Bera (fallback),1.4373935041760948,,0.4873870283642505,met
+A2,normality,group_2,Jarque-Bera (fallback),2.8942877840783465,,0.2352412038087791,met
+A2,normality,group_3,Jarque-Bera (fallback),2.5028644444481456,,0.2860947520305748,met
+A2,variance_homogeneity,,Brown-Forsythe/Levene (fallback),19.480338801923573,,3.128756639408761e-08,not_met
