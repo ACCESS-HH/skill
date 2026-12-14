@@ -1,0 +1,32 @@
+﻿{
+  "name": "Clean lab series",
+  "palette": {
+    "primary": "#2F5D8A",
+    "secondary": "#D9822B",
+    "tertiary": "#3F8F73",
+    "neutral": "#39424E",
+    "muted": "#8A94A0"
+  },
+  "role_colors": {
+    "primary": "#2F5D8A",
+    "secondary": "#D9822B",
+    "tertiary": "#3F8F73"
+  },
+  "background": "#FBFCFE",
+  "text_color": "#26303A",
+  "font_family": "DejaVu Sans",
+  "font_size": 16,
+  "font_weight": "normal",
+  "title_font_size": 30,
+  "label_font_size": 16,
+  "stroke_width": 2,
+  "connector_width": 2.5,
+  "connector_color": "#4B5563",
+  "canvas": {"width": 1100, "height": 640},
+  "objects": {
+    "sample_tube": {"fill": "#2F5D8A", "stroke": "#1D3B57"},
+    "incubator": {"fill": "#D9822B", "stroke": "#8A4B12"},
+    "plate_reader": {"fill": "#3F8F73", "stroke": "#1F4F3D"}
+  },
+  "notes": "Synthetic fixture for self-testing the series-forge workflow."
+}

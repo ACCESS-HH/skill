@@ -1,0 +1,37 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" viewBox="0 0 1100 640">
+  <rect x="0" y="0" width="1100" height="640" fill="#fbfcfe" stroke="none" style="fill:#fbfcfe;stroke:none" />
+  <defs>
+    <marker id="arrow_marker" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,4 L0,8 z" fill="#4b5563" style="fill:#4b5563; stroke:none" stroke="none" />
+    </marker>
+  </defs>
+  <text x="80" y="74" class="title" font-family="DejaVu Sans" font-size="30.0" font-weight="bold" fill="#26303a" style="fill:#26303a; font-family:DejaVu Sans; font-size:30.0; font-weight:bold">Lab workflow: sample preparation</text>
+  <path id="edge_1" class="connector" d="M 333.333 355 L 423.333 355" fill="none" stroke="#4b5563" stroke-width="2.5" marker-end="url(#arrow_marker)" style="fill:none; stroke:#4b5563; stroke-width:2.5; stroke-dasharray:none; stroke-linecap:butt; stroke-linejoin:miter" stroke-dasharray="none" stroke-linecap="butt" stroke-linejoin="miter" />
+  <path id="edge_2" class="connector" d="M 676.667 355 L 766.667 355" fill="none" stroke="#4b5563" stroke-width="2.5" marker-end="url(#arrow_marker)" style="fill:none; stroke:#4b5563; stroke-width:2.5; stroke-dasharray:none; stroke-linecap:butt; stroke-linejoin:miter" stroke-dasharray="none" stroke-linecap="butt" stroke-linejoin="miter" />
+  <g id="sample_tube" data-object="sample_tube">
+    <svg x="90" y="235" width="233.333" height="202" viewBox="0 0 120 160" preserveAspectRatio="xMidYMid meet" data-asset="sample_tube" data-asset-source="sample_tube.svg">
+      <rect x="34" y="18" width="52" height="120" rx="16" fill="#2f5d8a" stroke="#1d3b57" stroke-width="2.0" style="fill:#2f5d8a; stroke:#1d3b57; stroke-width:2.0" />
+      <rect x="44" y="6" width="32" height="20" rx="6" fill="#2f5d8a" stroke="#1d3b57" stroke-width="2.0" style="fill:#2f5d8a; stroke:#1d3b57; stroke-width:2.0" />
+      <rect x="40" y="78" width="40" height="52" rx="10" fill="#2f5d8a" style="fill:#2f5d8a; stroke:none; stroke-width:2.0" stroke="none" stroke-width="2.0" />
+    </svg>
+    <text x="206.667" y="477" text-anchor="middle" class="label" font-family="DejaVu Sans" font-size="16.0" fill="#26303a" style="fill:#26303a; font-family:DejaVu Sans; font-size:16.0; font-weight:normal" font-weight="normal">Sample Tube</text>
+  </g>
+  <g id="incubator" data-object="incubator">
+    <svg x="433.333" y="235" width="233.333" height="202" viewBox="0 0 180 160" preserveAspectRatio="xMidYMid meet" data-asset="incubator" data-asset-source="incubator.svg">
+      <rect x="10" y="22" width="160" height="120" rx="12" fill="#d9822b" stroke="#8a4b12" stroke-width="2.0" style="fill:#d9822b; stroke:#8a4b12; stroke-width:2.0" />
+      <rect x="30" y="42" width="120" height="78" rx="8" fill="#d9822b" stroke="#8a4b12" stroke-width="2.0" style="fill:#d9822b; stroke:#8a4b12; stroke-width:2.0" />
+      <circle cx="150" cy="58" r="5" fill="#d9822b" style="fill:#d9822b; stroke:none; stroke-width:2.0" stroke="none" stroke-width="2.0" />
+    </svg>
+    <text x="550" y="477" text-anchor="middle" class="label" font-family="DejaVu Sans" font-size="16.0" fill="#26303a" style="fill:#26303a; font-family:DejaVu Sans; font-size:16.0; font-weight:normal" font-weight="normal">Incubator</text>
+  </g>
+  <g id="plate_reader" data-object="plate_reader">
+    <svg x="776.667" y="235" width="233.333" height="202" viewBox="0 0 180 160" preserveAspectRatio="xMidYMid meet" data-asset="plate_reader" data-asset-source="plate_reader.svg">
+      <rect x="10" y="30" width="160" height="110" rx="12" fill="#3f8f73" stroke="#1f4f3d" stroke-width="2.0" style="fill:#3f8f73; stroke:#1f4f3d; stroke-width:2.0" />
+      <rect x="30" y="48" width="70" height="42" rx="5" fill="#3f8f73" stroke="#1f4f3d" stroke-width="2.0" style="fill:#3f8f73; stroke:#1f4f3d; stroke-width:2.0" />
+      <circle cx="140" cy="70" r="12" fill="#3f8f73" stroke="#1f4f3d" stroke-width="2.0" style="fill:#3f8f73; stroke:#1f4f3d; stroke-width:2.0" />
+    </svg>
+    <text x="893.333" y="477" text-anchor="middle" class="label" font-family="DejaVu Sans" font-size="16.0" fill="#26303a" style="fill:#26303a; font-family:DejaVu Sans; font-size:16.0; font-weight:normal" font-weight="normal">Microplate reader</text>
+  </g>
+  <text x="80" y="600" class="caption" font-family="DejaVu Sans" font-size="16.0" fill="#26303a" style="fill:#26303a; font-family:DejaVu Sans; font-size:16.0; font-weight:normal" font-weight="normal">Series C — composed from the reusable asset relation</text>
+</svg>

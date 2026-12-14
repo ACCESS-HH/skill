@@ -1,0 +1,20 @@
+{
+  "case_id": "synthetic-series-example",
+  "title": "Synthetic lab-workflow series style unification and asset reuse",
+  "task": "Unify the visual style of the existing lab-workflow series without changing its scientific content, labels (apart from the terminology map), layout orientation or object counts. Reuse the provided assets for the matching object groups, apply the terminology map, then add Series C as a left-to-right workflow using all three assets in the order sample tube → incubator → microplate reader. Deliver editable SVG plus PNG previews and reusable style and asset configurations.",
+  "output_contract": {
+    "required_fields": ["case_id", "status", "figures", "style_config", "asset_map", "verification", "report"],
+    "required_files": [
+      "result.json",
+      "report.md",
+      "figures/series_a.svg",
+      "figures/series_a.png",
+      "figures/series_b.svg",
+      "figures/series_b.png",
+      "figures/series_c.svg",
+      "figures/series_c.png",
+      "style_config.json",
+      "asset_map.json"
+    ]
+  }
+}

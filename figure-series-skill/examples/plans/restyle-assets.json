@@ -1,0 +1,36 @@
+{
+  "schema_version": "figure-series-plan/1",
+  "case_id": "synthetic-series-example",
+  "style": {
+    "source": "inputs/series/style.json",
+    "overrides": {}
+  },
+  "style_overrides": {},
+  "assets_map": "inputs/assets_map.json",
+  "terms": "inputs/terms.csv",
+  "use_assets": "matching",
+  "figures": [
+    {
+      "id": "series_a",
+      "mode": "restyle",
+      "input": "inputs/series/series_a.svg",
+      "output_svg": "figures/series_a.svg",
+      "output_png": "figures/series_a.png",
+      "reference": true,
+      "use_assets": "matching"
+    },
+    {
+      "id": "series_b",
+      "mode": "restyle",
+      "input": "inputs/series/series_b.svg",
+      "output_svg": "figures/series_b.svg",
+      "output_png": "figures/series_b.png",
+      "use_assets": "matching"
+    }
+  ],
+  "image_model": {
+    "used": false,
+    "seed": 20261214,
+    "protocol": "references/image_model.md"
+  }
+}

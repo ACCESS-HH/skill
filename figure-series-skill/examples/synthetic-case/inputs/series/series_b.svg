@@ -1,0 +1,29 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" viewBox="0 0 1100 640">
+  <defs>
+    <marker id="arrow_marker" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,4 L0,8 z" fill="#AA0000"/>
+    </marker>
+  </defs>
+  <rect id="bg" x="0" y="0" width="1100" height="640" fill="#F2F2F2"/>
+  <text x="60" y="74" class="title" font-family="Times New Roman" font-size="26" font-weight="bold" fill="#000000">Lab workflow: sample preparation</text>
+  <text x="60" y="112" class="caption" font-family="Times New Roman" font-size="14" fill="#000000">Series B · same protocol, different illustration settings</text>
+  <g id="sample_tube" transform="translate(100,180)">
+    <rect x="0" y="30" width="70" height="150" rx="14" fill="#C27BA0" stroke="#4C1130" stroke-width="1.5"/>
+    <rect x="8" y="10" width="54" height="26" rx="8" fill="#A64D79" stroke="#4C1130" stroke-width="1.5"/>
+    <rect x="10" y="100" width="50" height="70" rx="8" fill="#D5A6BD" stroke="none"/>
+    <text x="35" y="220" text-anchor="middle" class="label" font-family="Times New Roman" font-size="17" fill="#000000">Sample Tube</text>
+  </g>
+  <g id="incubator" transform="translate(440,180)">
+    <rect x="0" y="40" width="160" height="120" rx="10" fill="#FFD966" stroke="#7F6000" stroke-width="1.5"/>
+    <rect x="20" y="55" width="120" height="80" rx="6" fill="#FFF2CC" stroke="#7F6000" stroke-width="1"/>
+    <text x="80" y="200" text-anchor="middle" class="label" font-family="Times New Roman" font-size="17" fill="#000000">Incubator</text>
+  </g>
+  <g id="plate_reader" transform="translate(800,180)">
+    <rect x="0" y="55" width="160" height="100" rx="10" fill="#A2C4C9" stroke="#134F5C" stroke-width="1.5"/>
+    <rect x="20" y="70" width="70" height="40" rx="4" fill="#D0E0E3" stroke="#134F5C" stroke-width="1"/>
+    <text x="80" y="200" text-anchor="middle" class="label" font-family="Times New Roman" font-size="17" fill="#000000">Plate Reader</text>
+  </g>
+  <path id="arrow_1" d="M 230 250 L 420 250" fill="none" stroke="#AA0000" stroke-width="1.2" stroke-dasharray="5 3" marker-end="url(#arrow_marker)"/>
+  <path id="arrow_2" d="M 620 250 L 780 250" fill="none" stroke="#AA0000" stroke-width="1.2" stroke-dasharray="5 3" marker-end="url(#arrow_marker)"/>
+  <text x="60" y="560" class="caption" font-family="Times New Roman" font-size="14" fill="#000000">PBS wash is performed before the sample is loaded.</text>
+</svg>
