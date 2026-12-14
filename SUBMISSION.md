@@ -38,11 +38,12 @@
   - F≈1828.09，df=(2, 78.07)，p≈2.69e-66；η²≈0.9414（bootstrap 95% CI≈0.9291–0.9557）。
   - 三组 Welch 两两比较 + Holm 校正，报告 raw/调整 p 与 Hedges' g 的 95% CI。
   - 重复行（2 行/一对）仅标记未删除；sepal_width 的 4 个 IQR 异常点仅标记，未影响 petal_length 分析。
-- 合成数据覆盖并通过：三组 ANOVA、相关（Pearson + Holm）、含分类预测变量的 OLS（R²≈0.932，HC3）、配对 t（Cohen's dz≈1.09，95% CI≈0.74–1.60）、列联表及实际 SQLite 查询；故意注入的未知分析类型被标记为失败并使总体状态为 partial（验证不会假装完成）。
+- 合成数据逐项通过：三组 ANOVA、相关（Pearson + Holm）、含分类预测变量的 OLS（R²≈0.932，HC3）、配对 t（Cohen's dz≈1.09，95% CI≈0.74–1.60）、列联表及实际 SQLite 查询；含故意注入未知分析类型的组合计划被正确标为 partial，验证不会假装完成。
 - 这组结果说明该 Skill 相比“直接套 t/ANOVA”的关键增量：**假设检查驱动方法选择、效应量+CI 同步报告、多重比较校正、失败/不确定性显式记录、报告数字与输出同源。**
 
 ### 对照与边界
 
 - 本提交无法运行官方“基础 Agent vs 加载 Skill”的隐藏对照，也不把内部测试冒充官方分数。
 - `SUBMISSION.md`、示例和报告中都注明：示例不是正式案例，数据结果不能直接外推为总体结论。
-- 本环境没有 GitHub 凭证，因此未附 `GITHUB_URL.txt`，不主张额外 5 分；提交文件均为文本，不含账号凭证或 API Key。
+- GitHub 公开链接：[https://github.com/ACCESS-HH/skill](https://github.com/ACCESS-HH/skill)。仓库根目录包含本次作品（入口 `SKILL.md`），未登录 GitHub 也可打开；`GITHUB_URL.txt` 已放在提交包根目录，第一行即该链接。
+- 提交文件均为文本，不含账号密码、PAT 或 API Key。
