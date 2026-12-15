@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "paper-evidence-deck/deck_plan.schema.json",
+  "title": "Paper Evidence Deck plan",
+  "description": "Illustrative plan schema for build_deck.py/validate_plan.py. The validator is authoritative for semantic checks; extra metadata keys are allowed.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["deck", "slides"],
+  "properties": {
+    "schema_version": {"type": "string"},
+    "deck": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["title", "main_line"],
+      "properties": {
+        "title": {"type": "string"},
+        "subtitle": {"type": "string"},
+        "main_line": {"type": "string"},
+        "audience": {},
+        "time_minutes": {"type": "integer", "minimum": 1},
+        "max_slides": {"type": "integer", "minimum": 1},
+        "language": {"type": "string"},
+        "source_paper": {"type": "string"},
+        "template_used": {},
+        "starting_deck_used": {},
+        "narrative_arc": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "slides": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/slide"}
+    },
+    "existing_edits": {
+      "type": "array",
+      "description": "Opt-in in-place edits of non-preserved starting-deck slides. Omit entirely when the task only requires preservation and appending.",
+      "items": {"$ref": "#/$defs/edit"}
+    },
+    "limitations": {"type": "array", "items": {"type": "string"}},
+    "uncertainty": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {"type": "string"},
+          {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "item": {"type": "string"},
+              "status": {"type": "string", "enum": ["missing", "needs_review", "degraded"]},
+              "reason": {"type": "string"},
+              "impact": {"type": "string"}
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "bullet": {
+      "oneOf": [
+        {"type": "string"},
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["text"],
+          "properties": {
+            "text": {"type": "string"},
+            "level": {"type": "integer", "minimum": 0, "maximum": 4}
+          }
+        }
+      ]
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "paper_ref": {"type": "string"},
+        "page": {"type": "integer", "minimum": 1},
+        "kind": {"type": "string"},
+        "asset_kind": {"type": "string", "enum": ["figure", "table", "asset"]},
+        "image_path": {"type": "string"},
+        "caption": {"type": "string"},
+        "caption_verbatim": {"type": "string"},
+        "placement": {"type": "string", "enum": ["auto", "side", "top", "full"]},
+        "use_image": {"type": "boolean"},
+        "use_native_table": {"type": "boolean"},
+        "table": {"type": "object"},
+        "native_rows": {"type": "array", "items": {"type": "array", "items": {}}},
+        "rows": {"type": "array", "items": {"type": "array", "items": {}}}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "kind": {"type": "string", "enum": ["experimental_result", "schematic", "quoted_statement", "derived", "prior_work", "none", "preserved"]},
+        "source_anchor": {"type": "string"},
+        "verbatim_quote": {"type": "string"},
+        "subject_and_control": {"type": "string"},
+        "value_and_unit": {"type": "string"},
+        "condition_qualifier": {"type": "string"},
+        "figure_policy": {"type": "string", "enum": ["original_cropped", "redrawn_from_table", "missing_or_unextractable", "none"]},
+        "verification_status": {"type": "string", "enum": ["verified", "needs_review", "missing", "preserved"]},
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "paper_ref": {"type": "string"},
+              "page": {"type": "integer"},
+              "kind": {"type": "string"},
+              "verbatim_anchor": {"type": "string"},
+              "verbatim_quote": {"type": "string"},
+              "quote": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "slide": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "preserve": {"type": "boolean"},
+        "slide_index": {"type": "integer", "minimum": 1},
+        "role": {
+          "type": "string",
+          "enum": ["title", "agenda", "context", "gap", "method", "result", "comparison", "limitation", "conclusion", "closing", "section", "takeaway", "evidence", "background", "other"]
+        },
+        "layout": {"oneOf": [{"type": "string"}, {"type": "integer"}]},
+        "title": {"type": "string"},
+        "claim": {"type": "string"},
+        "subtitle": {"type": "string"},
+        "bullets": {"type": "array", "items": {"$ref": "#/$defs/bullet"}},
+        "figures": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
+        "tables": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
+        "assets": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
+        "placement": {"type": "string", "enum": ["auto", "side", "top", "full"]},
+        "evidence": {"$ref": "#/$defs/evidence"},
+        "notes": {"type": "string"},
+        "source": {"type": "string"}
+      }
+    },
+    "edit": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["slide_index"],
+      "properties": {
+        "slide_index": {"type": "integer", "minimum": 1},
+        "action": {"type": "string", "enum": ["edit", "modify", "replace_text", "adapt", "keep"]},
+        "role": {"type": "string"},
+        "title": {"type": "string"},
+        "claim": {"type": "string"},
+        "subtitle": {"type": "string"},
+        "bullets": {"type": "array", "items": {"$ref": "#/$defs/bullet"}},
+        "figures": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
+        "tables": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
+        "assets": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
+        "placement": {"type": "string", "enum": ["auto", "side", "top", "full"]},
+        "evidence": {"$ref": "#/$defs/evidence"},
+        "notes": {"type": "string"},
+        "clear_media": {"type": "boolean"},
+        "clear_textboxes": {"type": "boolean"},
+        "clear_captions": {"type": "boolean"}
+      }
+    }
+  }
+}

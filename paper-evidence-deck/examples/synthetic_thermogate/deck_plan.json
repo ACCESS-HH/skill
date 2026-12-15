@@ -1,0 +1,251 @@
+{
+  "schema_version": "1.0",
+  "deck": {
+    "title": "ThermoGate: Thermal-Aware Scheduling for Edge Inference",
+    "main_line": "Thermal tail-latency risk -> ThermoGate thermal-aware admission -> latency/accuracy/energy evidence -> scope limits",
+    "audience": "systems research group seminar",
+    "time_minutes": 8,
+    "max_slides": 8,
+    "language": "en",
+    "source_paper": "paper.pdf",
+    "narrative_arc": [
+      "title",
+      "outline",
+      "gap",
+      "method",
+      "result",
+      "table",
+      "limitations",
+      "takeaway"
+    ]
+  },
+  "slides": [
+    {
+      "preserve": true,
+      "slide_index": 1,
+      "role": "title",
+      "title": "ThermoGate — Seminar",
+      "notes": "Preserved starting cover; kept for context and visual continuity."
+    },
+    {
+      "preserve": true,
+      "slide_index": 2,
+      "role": "agenda",
+      "title": "Draft outline (preserve)",
+      "notes": "Preserved starting outline; the rest of the talk follows its four-part structure."
+    },
+    {
+      "role": "gap",
+      "layout": "Title and Content",
+      "title": "The paper asks whether thermal-aware admission control prevents latency spikes without losing accuracy.",
+      "claim": "The paper asks whether thermal-aware admission control prevents latency spikes without losing accuracy.",
+      "bullets": [
+        "Edge perception needs strict tail-latency targets, not just average throughput.",
+        "Prior schedulers use utilization only and ignore thermal state.",
+        "The paper introduces a two-stage thermal-aware scheduler and evaluates it empirically."
+      ],
+      "evidence": {
+        "kind": "quoted_statement",
+        "source_anchor": "Introduction, p. 1",
+        "verbatim_quote": "This paper asks: can thermal-aware admission control prevent latency spikes without sacrificing accuracy?",
+        "subject_and_control": "Thermal-aware admission control vs utilization-only scheduling",
+        "value_and_unit": "No target value reported on this page",
+        "condition_qualifier": "Framed as a research question; evaluated on three edge platforms",
+        "figure_policy": "none",
+        "verification_status": "verified",
+        "items": []
+      },
+      "notes": "Bridge from the preserved outline into the gap. The key shift is to treat temperature as a first-class scheduling signal rather than an afterthought. Stop before the method and let the next slide explain the mechanism."
+    },
+    {
+      "role": "method",
+      "layout": "Title and Content",
+      "title": "ThermoGate combines a 4 ms thermal predictor with threshold-based admission control.",
+      "claim": "ThermoGate combines a 4 ms thermal predictor with threshold-based admission control.",
+      "bullets": [
+        "Per-core temperature is sampled every 4 ms.",
+        "Above 78 C, the controller delays low-priority requests by at most 8 ms.",
+        "A high-priority queue records observed latency for each request."
+      ],
+      "figures": [
+        {
+          "paper_ref": "Fig. 1",
+          "page": 1,
+          "kind": "schematic",
+          "image_path": "figures/Fig_1.png",
+          "caption": "Figure 1: ThermoGate system overview. The thermal predictor feeds an admission controller that throttles non-critical work before the edge runtime."
+        }
+      ],
+      "evidence": {
+        "kind": "schematic",
+        "source_anchor": "Section 2, p. 2; Fig. 1, p. 1",
+        "verbatim_quote": "Figure 1: ThermoGate system overview. The thermal predictor feeds an admission controller that throttles non-critical work before the edge runtime.",
+        "subject_and_control": "Thermal predictor + admission controller + edge runtime (schematic, no experimental control)",
+        "value_and_unit": "4 ms sampling; 78 C threshold; 8 ms maximum delay",
+        "condition_qualifier": "Schematic overview, not an experimental result",
+        "figure_policy": "original_cropped",
+        "verification_status": "verified",
+        "items": [
+          {
+            "paper_ref": "Fig. 1",
+            "page": 1,
+            "kind": "schematic",
+            "verbatim_anchor": "Figure 1: ThermoGate system overview. The thermal predictor feeds an admission controller that throttles non-critical work before the edge runtime."
+          }
+        ]
+      },
+      "notes": "Walk left to right across the schematic; the thermal predictor is only the first stage. The 78 C threshold and 8 ms delay cap are design parameters, not evidence that the design works. Defer the performance claim to the results slide."
+    },
+    {
+      "role": "result",
+      "layout": "Title and Content",
+      "title": "ThermoGate cuts p95 latency by 23.4% while maintaining 99.2% accuracy.",
+      "claim": "ThermoGate cuts p95 latency by 23.4% while maintaining 99.2% accuracy.",
+      "bullets": [
+        "P95 latency: 82.0 ms baseline to 62.8 ms ThermoGate (19.2 ms absolute reduction).",
+        "Accuracy: 99.2% vs 99.1% for the baseline.",
+        "Energy per request: 4.8 W vs 5.1 W for the baseline."
+      ],
+      "figures": [
+        {
+          "paper_ref": "Fig. 2",
+          "page": 2,
+          "kind": "experimental_result",
+          "image_path": "figures/Fig_2.png",
+          "caption": "Figure 2: P95 inference latency under sustained load. Baseline reaches 82.0 ms; ThermoGate reaches 62.8 ms. Lower is better."
+        }
+      ],
+      "evidence": {
+        "kind": "experimental_result",
+        "source_anchor": "Results, p. 2; Fig. 2, p. 2",
+        "verbatim_quote": "Under sustained load, ThermoGate reduces P95 latency from 82.0 ms to 62.8 ms, a relative reduction of 23.4% and an absolute reduction of 19.2 ms (Fig. 2).",
+        "subject_and_control": "ThermoGate vs utilization-only baseline on three edge devices",
+        "value_and_unit": "P95 latency 82.0 ms -> 62.8 ms (23.4% relative reduction; 19.2 ms absolute reduction); accuracy 99.2% vs 99.1%; energy 4.8 W vs 5.1 W",
+        "condition_qualifier": "Three edge devices and three load profiles; sustained-load results reported on p. 2",
+        "figure_policy": "original_cropped",
+        "verification_status": "verified",
+        "items": [
+          {
+            "paper_ref": "Fig. 2",
+            "page": 2,
+            "kind": "experimental_result",
+            "verbatim_anchor": "Figure 2: P95 inference latency under sustained load. Baseline reaches 82.0 ms; ThermoGate reaches 62.8 ms. Lower is better."
+          }
+        ]
+      },
+      "notes": "Start with the smaller bar: 62.8 ms versus 82.0 ms is the headline. Clarify that 23.4% is relative, while 19.2 ms is absolute. When asked about accuracy, say the 99.2% versus 99.1% gap is small and is treated as non-significant in the limitations."
+    },
+    {
+      "role": "comparison",
+      "layout": "Title and Content",
+      "title": "Accuracy, energy, and latency all improve, but the accuracy gain is small.",
+      "claim": "Accuracy, energy, and latency all improve, but the accuracy gain is small.",
+      "bullets": [
+        "Table 1 reports accuracy, energy, and P95 latency for baseline and ThermoGate.",
+        "Accuracy moves from 99.1% to 99.2% (0.1 percentage point).",
+        "Energy falls from 5.1 W to 4.8 W; P95 latency falls from 82.0 ms to 62.8 ms."
+      ],
+      "tables": [
+        {
+          "paper_ref": "Table 1",
+          "page": 3,
+          "kind": "experimental_result",
+          "image_path": "figures/Table_1.png",
+          "caption": "Table 1: Accuracy and energy per request on the three edge devices.",
+          "table": {
+            "rows": [
+              [
+                "Method",
+                "Accuracy (%)",
+                "Energy (W)",
+                "P95 latency (ms)"
+              ],
+              [
+                "Baseline",
+                "99.1",
+                "5.1",
+                "82.0"
+              ],
+              [
+                "ThermoGate",
+                "99.2",
+                "4.8",
+                "62.8"
+              ]
+            ]
+          }
+        }
+      ],
+      "evidence": {
+        "kind": "experimental_result",
+        "source_anchor": "Section 4, p. 3; Table 1, p. 3",
+        "verbatim_quote": "ThermoGate is slightly more accurate and uses less energy than the baseline, although the accuracy difference is within the observed variation.",
+        "subject_and_control": "ThermoGate vs baseline; accuracy and energy per request",
+        "value_and_unit": "Accuracy 99.2% vs 99.1%; energy 4.8 W vs 5.1 W; P95 latency 62.8 ms vs 82.0 ms",
+        "condition_qualifier": "Three edge devices; accuracy difference 0.1 percentage point described as within observed variation",
+        "figure_policy": "redrawn_from_table",
+        "verification_status": "verified",
+        "items": [
+          {
+            "paper_ref": "Table 1",
+            "page": 3,
+            "kind": "experimental_result",
+            "verbatim_anchor": "Table 1: Accuracy and energy per request on the three edge devices."
+          }
+        ]
+      },
+      "notes": "This is the cross-check that keeps the headline honest. The table supports the latency and energy story, but the accuracy difference is only 0.1 point and the paper explicitly puts it within observed variation. Do not present it as a robust accuracy improvement."
+    },
+    {
+      "role": "limitation",
+      "layout": "Title and Content",
+      "title": "The evaluation covers three devices and does not test outdoor or long-term conditions.",
+      "claim": "The evaluation covers three devices and does not test outdoor or long-term conditions.",
+      "bullets": [
+        "Only three edge devices and three load profiles were evaluated.",
+        "Outdoor environments and long-term battery aging were not measured.",
+        "The 0.1 percentage point accuracy difference is not statistically significant in these runs.",
+        "The conclusions are limited to the tested conditions."
+      ],
+      "evidence": {
+        "kind": "quoted_statement",
+        "source_anchor": "Section 5, p. 3",
+        "verbatim_quote": "Our evaluation covers only three edge devices and three load profiles. We do not measure outdoor environments, long-term battery aging, or workloads with hard real-time guarantees.",
+        "subject_and_control": "No additional control; limitations of the evaluated setup",
+        "value_and_unit": "Three devices; three load profiles; no outdoor or long-term aging measurements",
+        "condition_qualifier": "Explicitly stated by the paper; not inferred",
+        "figure_policy": "none",
+        "verification_status": "verified",
+        "items": []
+      },
+      "notes": "Use this page to bound the takeaway. The paper does not claim broad operating-envelope coverage, so neither should the talk. If a listener asks about generality, acknowledge the missing outdoor and long-term data and point back to this slide."
+    },
+    {
+      "role": "conclusion",
+      "layout": "Title and Content",
+      "title": "Lightweight thermal feedback reduces p95 latency on the tested devices without losing accuracy.",
+      "claim": "Lightweight thermal feedback reduces p95 latency on the tested devices without losing accuracy.",
+      "bullets": [
+        "Thermal-aware admission control reduced P95 latency from 82.0 ms to 62.8 ms.",
+        "Accuracy remained 99.2%, and energy per request fell from 5.1 W to 4.8 W.",
+        "Next steps: evaluate more hardware and long-term thermal conditions."
+      ],
+      "evidence": {
+        "kind": "quoted_statement",
+        "source_anchor": "Section 6, p. 3",
+        "verbatim_quote": "ThermoGate shows that lightweight thermal feedback can reduce P95 inference latency while preserving accuracy on the tested edge devices.",
+        "subject_and_control": "Tested edge devices; no cross-hardware generalization claimed",
+        "value_and_unit": "82.0 ms -> 62.8 ms; accuracy 99.2%; energy 5.1 W -> 4.8 W",
+        "condition_qualifier": "Claims limited to the tested devices; future work is explicitly called out",
+        "figure_policy": "none",
+        "verification_status": "verified",
+        "items": []
+      },
+      "notes": "End on the narrow claim the paper actually supports, then stop talking and open the floor. Anticipate two questions: why accuracy did not improve much, and what broader hardware would change. Both answers are already on the limitations slide."
+    }
+  ],
+  "limitations": [
+    "The synthetic self-test uses a short paper; the fixed evaluation cases will be different."
+  ],
+  "uncertainty": []
+}

@@ -1,0 +1,151 @@
+{
+  "schema_version": "1.0",
+  "_note": "Illustrative skeleton. Replace every <...> placeholder with source-verified content from paper_evidence.json; delete this _note. Do not submit placeholder text. If a starting deck already supplies a cover/agenda, preserve those pages and do not add a second cover.",
+  "deck": {
+    "title": "<paper title or audience-facing talk title>",
+    "main_line": "<problem/gap -> mechanism -> key evidence -> limitation -> takeaway>",
+    "audience": "<from case.json; do not invent>",
+    "time_minutes": 8,
+    "max_slides": 8,
+    "language": "en",
+    "source_paper": "/input/paper.pdf"
+  },
+  "slides": [
+    {
+      "role": "title",
+      "title": "<paper title>",
+      "subtitle": "<audience, venue, or one-line framing; omit if a preserved cover exists>",
+      "claim": "<paper title>",
+      "notes": "<short opening and talk map; do not merely repeat the title>"
+    },
+    {
+      "role": "gap",
+      "title": "<one-sentence problem/gap claim>",
+      "claim": "<same or more explicit claim>",
+      "bullets": [
+        "<why the problem matters, with paper-grounded context>",
+        "<what prior work misses, only if the paper establishes it>",
+        "<the paper's question/contribution>"
+      ],
+      "evidence": {
+        "kind": "quoted_statement",
+        "source_anchor": "<section, page>",
+        "verbatim_quote": "<exact quote from paper_evidence.json>",
+        "subject_and_control": "<subject and any control, or 'Not reported'>",
+        "value_and_unit": "<numbers with units, or 'Not reported'>",
+        "condition_qualifier": "<scope/conditions>",
+        "figure_policy": "none",
+        "verification_status": "verified"
+      },
+      "notes": "<transition, emphasis, anticipated question; 60-140 words, not a restatement of the bullets>"
+    },
+    {
+      "role": "method",
+      "title": "<one-sentence mechanism claim>",
+      "claim": "<same claim>",
+      "bullets": [
+        "<component/step 1>",
+        "<component/step 2>",
+        "<component/step 3>"
+      ],
+      "figures": [
+        {
+          "paper_ref": "<e.g. Fig. 1>",
+          "page": 1,
+          "kind": "schematic",
+          "image_path": "figures/<crop>.png",
+          "caption": "<caption from paper_evidence.json>",
+          "placement": "auto"
+        }
+      ],
+      "evidence": {
+        "kind": "schematic",
+        "source_anchor": "<section, page; Figure page>",
+        "verbatim_quote": "<exact caption or method quote>",
+        "subject_and_control": "Schematic; no experimental control",
+        "value_and_unit": "<design parameters if any, else 'Not reported'>",
+        "condition_qualifier": "Schematic overview, not an experimental result",
+        "figure_policy": "original_cropped",
+        "verification_status": "verified"
+      },
+      "notes": "<explain the mechanism as a schematic; defer performance claims to the result page>"
+    },
+    {
+      "role": "result",
+      "title": "<one-sentence headline result with exact value/unit>",
+      "claim": "<same headline result>",
+      "bullets": [
+        "<reported comparison with exact values/units>",
+        "<second reported result or condition>",
+        "<what this result does and does not establish>"
+      ],
+      "figures": [
+        {
+          "paper_ref": "<e.g. Fig. 2>",
+          "page": 2,
+          "kind": "experimental_result",
+          "image_path": "figures/<crop>.png",
+          "caption": "<caption from paper_evidence.json>",
+          "placement": "auto"
+        }
+      ],
+      "evidence": {
+        "kind": "experimental_result",
+        "source_anchor": "<section, page; Figure/Table page>",
+        "verbatim_quote": "<exact result quote from paper_evidence.json>",
+        "subject_and_control": "<method vs baseline/control>",
+        "value_and_unit": "<all exact numbers/units copied from paper>",
+        "condition_qualifier": "<sample, devices, load, statistical scope>",
+        "figure_policy": "original_cropped",
+        "verification_status": "verified"
+      },
+      "notes": "<point to the evidence, emphasize the comparison, distinguish relative vs absolute; do not repeat page text>"
+    },
+    {
+      "role": "limitation",
+      "title": "<one-sentence scope/limitation claim>",
+      "claim": "<same scope claim>",
+      "bullets": [
+        "<evaluation scope>",
+        "<untested conditions or threats>",
+        "<strength of the inference>"
+      ],
+      "evidence": {
+        "kind": "quoted_statement",
+        "source_anchor": "<limitations/discussion section, page>",
+        "verbatim_quote": "<exact limitation quote>",
+        "subject_and_control": "Not reported / no additional control",
+        "value_and_unit": "<scope counts if stated, else 'Not reported'>",
+        "condition_qualifier": "<explicitly stated limits>",
+        "figure_policy": "none",
+        "verification_status": "verified"
+      },
+      "notes": "<explain why the limitation matters for the takeaway; prepare for Q&A>"
+    },
+    {
+      "role": "conclusion",
+      "title": "<narrow conclude-only claim supported by the results>",
+      "claim": "<same takeaway>",
+      "bullets": [
+        "<main takeaway with exact value/unit>",
+        "<supporting evidence/limit>",
+        "<next step or scope boundary>"
+      ],
+      "evidence": {
+        "kind": "quoted_statement",
+        "source_anchor": "<conclusion section, page>",
+        "verbatim_quote": "<exact conclusion sentence>",
+        "subject_and_control": "As tested; no broader generalization claimed",
+        "value_and_unit": "<exact reported values if repeated>",
+        "condition_qualifier": "<condition that limits generalization>",
+        "figure_policy": "none",
+        "verification_status": "verified"
+      },
+      "notes": "<close on the supported claim, then stop and open Q&A>"
+    }
+  ],
+  "limitations": [
+    "<what this generated talk does not verify>"
+  ],
+  "uncertainty": []
+}

@@ -1,0 +1,44 @@
+{
+  "case_id": "synthetic-thermogate-001",
+  "note": "Synthetic self-test case only; not an official challenge case.",
+  "task": "Create a short academic presentation from the paper, preserving the starting cover and outline.",
+  "constraints": {
+    "audience": "systems research group seminar",
+    "time_minutes": 8,
+    "max_slides": 8,
+    "language": "en",
+    "preserve_slides": [
+      1,
+      2
+    ],
+    "required_questions": [
+      "What is the evaluation scope and main limitation?"
+    ]
+  },
+  "inputs": {
+    "paper": "paper.pdf",
+    "template": "template.pptx",
+    "starting_deck": "starting_deck.pptx"
+  },
+  "output_contract": {
+    "fields": [
+      "case_id",
+      "status",
+      "deck",
+      "evidence_map",
+      "sources",
+      "uncertainty",
+      "pptx_path",
+      "pdf_path",
+      "preview_pngs",
+      "slide_count",
+      "rendering"
+    ],
+    "required_files": [
+      "slides.pptx",
+      "preview/preview.pdf",
+      "preview/slide-01.png",
+      "result.json"
+    ]
+  }
+}

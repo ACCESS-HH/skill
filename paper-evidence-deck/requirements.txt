@@ -1,0 +1,15 @@
+# Core runtime (tested with Python 3.12)
+python-pptx>=0.6.23
+lxml>=4.9
+Pillow>=10.0
+PyMuPDF>=1.23
+pypdf>=4.0
+
+# Optional demo generator (`examples/make_demo.py`) only
+matplotlib>=3.7
+numpy>=1.24
+
+# Optional: if present, finalize_result.py can additionally validate result.json
+# against the original output_contract JSON Schema. The skill has its own
+# contract-aware assembly and does not require this package.
+# jsonschema>=4.0
