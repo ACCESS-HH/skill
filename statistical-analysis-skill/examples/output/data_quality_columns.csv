@@ -1,0 +1,10 @@
+name,dtype,n,missing,n_unique,numeric_parse_rate,example
+sepal_length,float64,150,0,35,1.0,"['5.1', '4.9', '4.7']"
+sepal_width,float64,150,0,23,1.0,"['3.5', '3.0', '3.2']"
+petal_length,float64,150,0,43,1.0,"['1.4', '1.4', '1.3']"
+petal_width,float64,150,0,22,1.0,"['0.2', '0.2', '0.2']"
+species,str,150,0,3,0.0,"['setosa', 'setosa', 'setosa']"
+_outlier_sepal_length,bool,150,0,1,1.0,"['False', 'False', 'False']"
+_outlier_sepal_width,bool,150,0,2,1.0,"['False', 'False', 'False']"
+_outlier_petal_length,bool,150,0,1,1.0,"['False', 'False', 'False']"
+_outlier_petal_width,bool,150,0,1,1.0,"['False', 'False', 'False']"

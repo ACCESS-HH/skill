@@ -1,0 +1,5 @@
+analysis_id,test,group,method,statistic,df,p_value,conclusion
+A2,normality,group_1,Shapiro-Wilk,0.9549767850221541,,0.05481146714641077,met
+A2,normality,group_2,Shapiro-Wilk,0.9660044025557317,,0.15847783834803164,met
+A2,normality,group_3,Shapiro-Wilk,0.9621864429039158,,0.10977536948719535,met
+A2,variance_homogeneity,,Levene (median/Brown-Forsythe),19.480338801923573,,3.1287566394085397e-08,not_met

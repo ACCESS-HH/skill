@@ -1,0 +1,7 @@
+stats_analysis v1.1.0 started 2026-12-15T04:06:03Z
+case_id=EXAMPLE-IRIS-001
+rows_input=150 rows_after_prep=150
+analyses=2
+A1 completed type=describe
+A2 completed type=compare
+result_status=completed verification_passed=True
