@@ -57,5 +57,5 @@
 
 - 本提交无法运行官方“基础 Agent vs 加载 Skill”的隐藏对照，也不把内部测试、SciPy/NumPy 复算或本地公开数据测试冒充官方分数。
 - `SUBMISSION.md`、示例和报告中均注明：示例不是正式案例，数据结果不能直接外推为总体结论；本地 UCI 冒烟数据不放入提交 Skill。
-- GitHub 公开链接：[https://github.com/ACCESS-HH/skill/tree/main/statistical-analysis-skill](https://github.com/ACCESS-HH/skill/tree/main/statistical-analysis-skill)。仓库包含多个作品，本链接直接指向本题作品目录；目录根含 `SKILL.md`。`GITHUB_URL.txt` 第一行即该链接；提交前用未登录 GitHub 的新浏览器会话确认可打开。
+- GitHub 公开链接：[https://github.com/ACCESS-HH/skill/tree/main/statistical-analysis-skill](https://github.com/ACCESS-HH/skill/tree/main/statistical-analysis-skill)。仓库包含多个作品，本链接直接指向本题作品目录；目录根含 `SKILL.md`。`GITHUB_URL.txt` 第一行即该链接。已在未登录 GitHub 的全新浏览器会话（独立 Edge 配置）中验证该目录可打开（HTTP 200），可见 `SKILL.md`、`README.md`、`SUBMISSION.md`、`scripts/stats_analysis.py` 等文件。
 - 提交文件均为文本，不含账号密码、PAT 或 API Key。
