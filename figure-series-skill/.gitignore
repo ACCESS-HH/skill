@@ -1,9 +1,0 @@
-__pycache__/
-*.pyc
-.venv/
-venv/
-/app/work/
-/app/output/
-out/
-work/
-*.tmp
