@@ -1,0 +1,25 @@
+{
+  "case_id": "example-bilingual",
+  "task": "Use the label table and font requirements in the case folder. Keep the non-target figures unchanged. Produce only the requested bilingual version.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "language_version",
+      "updated_images",
+      "label_check_results",
+      "fonts",
+      "output_files",
+      "result_summary",
+      "verification"
+    ],
+    "required_files": [
+      "outputs/figure_bilingual.svg",
+      "outputs/figure_bilingual.png",
+      "outputs/label_check.json",
+      "outputs/fonts.json",
+      "result.json"
+    ]
+  },
+  "target_language": "bilingual"
+}

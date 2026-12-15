@@ -1,0 +1,106 @@
+{
+  "schema_version": "figure-text-plan/1",
+  "case_id": "example-bilingual",
+  "target_language": "bilingual",
+  "language_order": [
+    "zh",
+    "en"
+  ],
+  "font": {
+    "zh_family": "Microsoft YaHei",
+    "en_family": "Arial",
+    "zh_size": 14,
+    "en_size": 13,
+    "line_height": 1.2
+  },
+  "figures": [
+    {
+      "id": "figure",
+      "mode": "svg",
+      "input": "figure.svg",
+      "source_svg": "figure.svg",
+      "output_svg": "outputs/figure_bilingual.svg",
+      "output_png": "outputs/figure_bilingual.png"
+    }
+  ],
+  "labels": [
+    {
+      "id": "title",
+      "source": "Enzyme assay",
+      "zh": "酶活性测定",
+      "en": "Enzyme assay",
+      "origin": "labels.csv",
+      "font_size": 18.0,
+      "max_width": 360.0,
+      "target": null,
+      "label_name": null,
+      "font_size_raw": "18"
+    },
+    {
+      "id": "tube",
+      "source": "Sample tube",
+      "zh": "样品管",
+      "en": "Sample tube",
+      "origin": "labels.csv",
+      "max_width": 150.0,
+      "target": null,
+      "label_name": null
+    },
+    {
+      "id": "temp",
+      "source": "",
+      "zh": "温度",
+      "en": "Temperature",
+      "origin": "labels.csv",
+      "target": null,
+      "label_name": null
+    },
+    {
+      "id": "rate",
+      "source": "Rate",
+      "zh": "反应速率升高",
+      "en": "Reaction rate increases with temperature",
+      "origin": "labels.csv",
+      "max_width": 150.0,
+      "target": null,
+      "label_name": null
+    }
+  ],
+  "terms": [],
+  "terms_apply_to": "non_target",
+  "outputs": {
+    "result_json": "result.json",
+    "verification_json": "verification.json",
+    "label_check_json": "outputs/label_check.json",
+    "label_check_csv": "label_check.csv",
+    "font_config_json": "outputs/fonts.json",
+    "corrections_json": "corrections_applied.json",
+    "corrections_csv": "corrections_applied.csv",
+    "figure_manifest_json": "figure_manifest.json",
+    "report_md": "report.md",
+    "run_log": "run.log"
+  },
+  "result_extra": {},
+  "contract_map": {},
+  "notes": [
+    "Labels selected from labels.csv (4 entries).",
+    "Font hints applied: {\"zh_family\": \"Microsoft YaHei\", \"en_family\": \"Arial\", \"zh_size\": 14, \"en_size\": 13, \"line_height\": 1.2}"
+  ],
+  "language_evidence": {
+    "language": "bilingual",
+    "evidence": {
+      "origin": "case.json",
+      "path": "target_language",
+      "value": "bilingual",
+      "language": "bilingual",
+      "explicit": true,
+      "depth": 0,
+      "origin_kind": "case",
+      "rank": 5.5
+    },
+    "source": "language_hints"
+  },
+  "target_language_source": "draft_plan",
+  "generated_at": "2026-12-15T05:38:17Z",
+  "tool_version": "1.0.0"
+}

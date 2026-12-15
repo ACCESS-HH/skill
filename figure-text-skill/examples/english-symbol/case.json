@@ -1,0 +1,44 @@
+{
+  "case_id": "example-en-symbol",
+  "target_language": "en",
+  "task": "Correct the misspelled label and the scientific unit symbol. Output only the requested English version. Keep all non-target graphics, colors, arrows and scientific content unchanged; do not add a Chinese version.",
+  "labels": [
+    {
+      "id": "title_label",
+      "source": "Temperture effect",
+      "target": "Temperature effect"
+    },
+    {
+      "id": "sample",
+      "source": "Sample tube",
+      "target": "Sample tube"
+    },
+    {
+      "id": "unit",
+      "source": "10 ul",
+      "target": "10 µL"
+    }
+  ],
+  "fonts": {
+    "family": "Arial",
+    "size": 14
+  },
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "target_language",
+      "labels",
+      "label_check",
+      "font_config",
+      "outputs",
+      "verification"
+    ],
+    "required_files": [
+      "figures/figure_en.svg",
+      "figures/figure_en.png",
+      "label_check.json",
+      "result.json"
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+id,old,zh,en,max_width,font_size
+title,Enzyme assay,酶活性测定,Enzyme assay,360,18
+tube,Sample tube,样品管,Sample tube,150,
+temp,,温度,Temperature,,
+rate,Rate,反应速率升高,Reaction rate increases with temperature,150,

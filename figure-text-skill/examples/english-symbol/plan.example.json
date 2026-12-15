@@ -1,0 +1,89 @@
+{
+  "schema_version": "figure-text-plan/1",
+  "case_id": "example-en-symbol",
+  "target_language": "en",
+  "language_order": [
+    "zh",
+    "en"
+  ],
+  "font": {
+    "family": "Arial",
+    "size": 14
+  },
+  "figures": [
+    {
+      "id": "figure",
+      "mode": "svg",
+      "input": "figure.svg",
+      "source_svg": "figure.svg",
+      "output_svg": "figures/figure_en.svg",
+      "output_png": "figures/figure_en.png"
+    }
+  ],
+  "labels": [
+    {
+      "id": "title_label",
+      "source": "Temperture effect",
+      "target": "Temperature effect",
+      "origin": "case.json.labels",
+      "zh": null,
+      "en": null,
+      "label_name": null
+    },
+    {
+      "id": "sample",
+      "source": "Sample tube",
+      "target": "Sample tube",
+      "origin": "case.json.labels",
+      "zh": null,
+      "en": null,
+      "label_name": null
+    },
+    {
+      "id": "unit",
+      "source": "10 ul",
+      "target": "10 µL",
+      "origin": "case.json.labels",
+      "zh": null,
+      "en": null,
+      "label_name": null
+    }
+  ],
+  "terms": [],
+  "terms_apply_to": "non_target",
+  "outputs": {
+    "result_json": "result.json",
+    "verification_json": "verification.json",
+    "label_check_json": "label_check.json",
+    "label_check_csv": "label_check.csv",
+    "font_config_json": "font_config.json",
+    "corrections_json": "corrections_applied.json",
+    "corrections_csv": "corrections_applied.csv",
+    "figure_manifest_json": "figure_manifest.json",
+    "report_md": "report.md",
+    "run_log": "run.log"
+  },
+  "result_extra": {},
+  "contract_map": {},
+  "notes": [
+    "Labels selected from case.json (3 entries).",
+    "Font hints applied: {\"family\": \"Arial\", \"size\": 14}"
+  ],
+  "language_evidence": {
+    "language": "en",
+    "evidence": {
+      "origin": "case.json",
+      "path": "target_language",
+      "value": "en",
+      "language": "en",
+      "explicit": true,
+      "depth": 0,
+      "origin_kind": "case",
+      "rank": 5.5
+    },
+    "source": "language_hints"
+  },
+  "target_language_source": "draft_plan",
+  "generated_at": "2026-12-15T05:38:14Z",
+  "tool_version": "1.0.0"
+}
