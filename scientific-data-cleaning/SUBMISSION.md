@@ -69,4 +69,5 @@ python3 "$SKILL_DIR/scripts/science_clean.py" verify --case /input/case.json --r
 
 - `GITHUB_URL.txt` 第一行：<https://github.com/ACCESS-HH/skill/tree/main/scientific-data-cleaning>
 - 仓库包含多个作品；本链接直接指向本题作品目录。
+- 已在未登录 GitHub 的全新浏览器会话（独立 Edge 配置）中验证该目录可打开（HTTP 200），可见 `SKILL.md`、`README.md`、`SUBMISSION.md`、`scripts/science_clean.py` 等文件。
 - 提交包只包含文本类 Skill 资源（含合成示例输出与自检脚本），不写入账号凭证、API Key 或平台 token。
