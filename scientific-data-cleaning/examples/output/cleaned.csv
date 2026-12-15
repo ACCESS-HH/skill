@@ -1,0 +1,11 @@
+_record_id,_source_row,_flags,sample_id,analyte,value_mg_L,unit,unit_original,date,note
+R00001,2,duplicate_group:DUPE-0001,S1,Glucose,5.20,mg/L,mg/L,2024-01-02,
+R00003,4,required_field_missing;missing:not_detected,S2,Glucose,,mg/L,mg/L,2024-01-02,not detected
+R00004,5,,S3,Glucose,0,mg/L,mg/L,2024-01-03,true zero
+R00005,6,required_field_missing;missing:sentinel_suspect,S4,Glucose,,mg/L,mg/L,2024-01-03,sentinel
+R00006,7,outlier_screen:robust_z|z|=5.151>threshold=2.0,S5,Glucose,12.3,mg/L,mg/L,2024-01-04,scientific notation
+R00007,8,required_field_missing;missing:empty,S6,Glucose,,mg/L,mg/L,2024-01-04,blank
+R00008,9,not_a_number;required_field_missing;invalid:not_a_number,S7,Glucose,,mg/L,mg/L,2024-01-05,invalid
+R00009,10,"qc_violation:above_max:200;outlier_screen:robust_z|z|=139.917>threshold=2.0;outlier_screen:iqr|value outside [-12.768750, 24.501250]",S8,Glucose,250.0,mg/L,mg/L,2024-01-06,high
+R00010,11,"decimal_separator_assumed:,",S9,Glucose,1.23,mg/L,mg/L,2024-01-07,decimal comma
+R00011,12,,S10,Glucose,1.200,mg/L,mg/L,2024-01-08,trailing zeros

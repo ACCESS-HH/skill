@@ -1,0 +1,131 @@
+{
+  "generated_rules": [
+    {
+      "id": "CONST",
+      "description": "Emit a declared constant output field.",
+      "count": 11,
+      "actions": [
+        "derive_constant"
+      ]
+    },
+    {
+      "id": "CONVERT-UNIT",
+      "description": "Convert numeric values to a declared target unit.",
+      "count": 1,
+      "actions": [
+        "convert_unit"
+      ]
+    },
+    {
+      "id": "DUPLICATE_GROUP",
+      "description": "duplicate_group",
+      "count": 1,
+      "actions": [
+        "duplicate_group"
+      ]
+    },
+    {
+      "id": "ENC-REPAIR",
+      "description": "Repair detectable UTF-8-as-legacy mojibake when marker count decreases.",
+      "count": 1,
+      "actions": [
+        "repair_encoding"
+      ]
+    },
+    {
+      "id": "MISSING",
+      "description": "Classify a declared/default missing or censored token.",
+      "count": 2,
+      "actions": [
+        "classify_missing"
+      ]
+    },
+    {
+      "id": "PARSE-NUMBER",
+      "description": "Parse a numeric expression with Decimal arithmetic.",
+      "count": 2,
+      "actions": [
+        "parse_number"
+      ]
+    },
+    {
+      "id": "QC",
+      "description": "Flag a value that violates a declared metric/QC rule.",
+      "count": 1,
+      "actions": [
+        "qc_flag"
+      ]
+    },
+    {
+      "id": "TXT-NORM",
+      "description": "Trim outer whitespace, normalise Unicode NFC and odd spaces.",
+      "count": 1,
+      "actions": [
+        "normalize_text"
+      ]
+    }
+  ],
+  "workorder_rules": [
+    {
+      "id": "W1",
+      "description": "Preserve source values and record all changes.",
+      "source": "workorder item 1"
+    },
+    {
+      "id": "W2",
+      "description": "Classify blank/ND/-999 as missing; never impute.",
+      "source": "workorder item 2"
+    },
+    {
+      "id": "W3",
+      "description": "Convert declared units to mg/L (1 µg/mL = 1 mg/L); emit canonical unit.",
+      "source": "workorder item 3"
+    },
+    {
+      "id": "W4",
+      "description": "Deduplicate by sample_id+analyte+unit+date, keep first.",
+      "source": "workorder item 4"
+    },
+    {
+      "id": "W5",
+      "description": "Flag out-of-range values and robust outliers; do not delete automatically.",
+      "source": "workorder item 5"
+    }
+  ],
+  "documented_rule_ids": [
+    "W1",
+    "W2",
+    "W3",
+    "W4",
+    "W5"
+  ],
+  "rule_refs_used": {
+    "W1": 4,
+    "W2": 1,
+    "W3": 3,
+    "W4": 2,
+    "W5": 1
+  },
+  "unreferenced_documented_rules": [],
+  "undocumented_rule_refs": [],
+  "action_counts": {
+    "classify_missing": 2,
+    "convert_unit": 1,
+    "derive_constant": 11,
+    "duplicate_group": 1,
+    "normalize_text": 1,
+    "parse_number": 2,
+    "qc_flag": 1,
+    "repair_encoding": 1
+  },
+  "rule_counts": {
+    "CONST": 11,
+    "CONVERT-UNIT": 1,
+    "DEDUPE": 1,
+    "ENC-REPAIR": 1,
+    "MISSING": 2,
+    "PARSE-NUMBER": 2,
+    "QC": 1,
+    "TXT-NORM": 1
+  }
+}

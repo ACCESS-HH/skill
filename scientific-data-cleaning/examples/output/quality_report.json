@@ -1,0 +1,252 @@
+{
+  "rows": {
+    "input": 11,
+    "output": 10,
+    "excluded": 1,
+    "duplicate_rows_dropped": 1
+  },
+  "totals": {
+    "cells_total": 77,
+    "status_valid": 73,
+    "status_missing": 3,
+    "status_invalid": 1,
+    "status_qc_blank": 0,
+    "missing_cells": 3,
+    "invalid_cells": 1,
+    "qc_flagged_cells": 1,
+    "qc_blanked_cells": 0,
+    "qc_capped_cells": 0,
+    "outlier_flagged_cells": 2,
+    "converted_cells": 1,
+    "mapped_cells": 0,
+    "required_missing_cells": 4,
+    "uncertainty_cells": 0
+  },
+  "missing_by_reason": {
+    "not_detected": 1,
+    "sentinel_suspect": 1,
+    "empty": 1
+  },
+  "missing_by_reason_field": {
+    "sample_id": {},
+    "analyte": {},
+    "value_mg_L": {
+      "not_detected": 1,
+      "sentinel_suspect": 1,
+      "empty": 1
+    },
+    "unit": {},
+    "unit_original": {},
+    "date": {},
+    "note": {}
+  },
+  "per_field": [
+    {
+      "field": "sample_id",
+      "type": "string",
+      "role": "key",
+      "rows_total": 11,
+      "status_valid": 11,
+      "status_missing": 0,
+      "status_invalid": 0,
+      "status_qc_blank": 0,
+      "status_sum_ok": true,
+      "missing_rate": 0.0,
+      "invalid_rate": 0.0,
+      "missing_reasons": {},
+      "qc_flagged": 0,
+      "qc_capped": 0,
+      "outliers_flagged": 0,
+      "converted": 0,
+      "mapped": 0,
+      "required_missing": 0,
+      "uncertainty_present": 0,
+      "missing_included_rows": 0
+    },
+    {
+      "field": "analyte",
+      "type": "string",
+      "role": "key",
+      "rows_total": 11,
+      "status_valid": 11,
+      "status_missing": 0,
+      "status_invalid": 0,
+      "status_qc_blank": 0,
+      "status_sum_ok": true,
+      "missing_rate": 0.0,
+      "invalid_rate": 0.0,
+      "missing_reasons": {},
+      "qc_flagged": 0,
+      "qc_capped": 0,
+      "outliers_flagged": 0,
+      "converted": 0,
+      "mapped": 0,
+      "required_missing": 0,
+      "uncertainty_present": 0,
+      "missing_included_rows": 0
+    },
+    {
+      "field": "value_mg_L",
+      "type": "number",
+      "role": null,
+      "rows_total": 11,
+      "status_valid": 7,
+      "status_missing": 3,
+      "status_invalid": 1,
+      "status_qc_blank": 0,
+      "status_sum_ok": true,
+      "missing_rate": 0.272727,
+      "invalid_rate": 0.090909,
+      "missing_reasons": {
+        "not_detected": 1,
+        "sentinel_suspect": 1,
+        "empty": 1
+      },
+      "qc_flagged": 1,
+      "qc_capped": 0,
+      "outliers_flagged": 2,
+      "converted": 1,
+      "mapped": 0,
+      "required_missing": 4,
+      "uncertainty_present": 0,
+      "missing_included_rows": 3
+    },
+    {
+      "field": "unit",
+      "type": "string",
+      "role": null,
+      "rows_total": 11,
+      "status_valid": 11,
+      "status_missing": 0,
+      "status_invalid": 0,
+      "status_qc_blank": 0,
+      "status_sum_ok": true,
+      "missing_rate": 0.0,
+      "invalid_rate": 0.0,
+      "missing_reasons": {},
+      "qc_flagged": 0,
+      "qc_capped": 0,
+      "outliers_flagged": 0,
+      "converted": 0,
+      "mapped": 0,
+      "required_missing": 0,
+      "uncertainty_present": 0,
+      "missing_included_rows": 0
+    },
+    {
+      "field": "unit_original",
+      "type": "unit",
+      "role": null,
+      "rows_total": 11,
+      "status_valid": 11,
+      "status_missing": 0,
+      "status_invalid": 0,
+      "status_qc_blank": 0,
+      "status_sum_ok": true,
+      "missing_rate": 0.0,
+      "invalid_rate": 0.0,
+      "missing_reasons": {},
+      "qc_flagged": 0,
+      "qc_capped": 0,
+      "outliers_flagged": 0,
+      "converted": 0,
+      "mapped": 0,
+      "required_missing": 0,
+      "uncertainty_present": 0,
+      "missing_included_rows": 0
+    },
+    {
+      "field": "date",
+      "type": "date",
+      "role": null,
+      "rows_total": 11,
+      "status_valid": 11,
+      "status_missing": 0,
+      "status_invalid": 0,
+      "status_qc_blank": 0,
+      "status_sum_ok": true,
+      "missing_rate": 0.0,
+      "invalid_rate": 0.0,
+      "missing_reasons": {},
+      "qc_flagged": 0,
+      "qc_capped": 0,
+      "outliers_flagged": 0,
+      "converted": 0,
+      "mapped": 0,
+      "required_missing": 0,
+      "uncertainty_present": 0,
+      "missing_included_rows": 0
+    },
+    {
+      "field": "note",
+      "type": "string",
+      "role": null,
+      "rows_total": 11,
+      "status_valid": 11,
+      "status_missing": 0,
+      "status_invalid": 0,
+      "status_qc_blank": 0,
+      "status_sum_ok": true,
+      "missing_rate": 0.0,
+      "invalid_rate": 0.0,
+      "missing_reasons": {},
+      "qc_flagged": 0,
+      "qc_capped": 0,
+      "outliers_flagged": 0,
+      "converted": 0,
+      "mapped": 0,
+      "required_missing": 0,
+      "uncertainty_present": 0,
+      "missing_included_rows": 0
+    }
+  ],
+  "duplicate_groups": [
+    {
+      "group_id": "DUPE-0001",
+      "key": [
+        "s1",
+        "glucose",
+        "mg/l",
+        "2024-01-02"
+      ],
+      "record_ids": [
+        "R00001",
+        "R00002"
+      ],
+      "keeper_id": "R00001",
+      "action": "drop",
+      "count": 2
+    }
+  ],
+  "exact_duplicate_groups": [],
+  "outlier_screening": {
+    "enabled": true,
+    "methods": [
+      "robust_z",
+      "iqr"
+    ],
+    "flags": 3,
+    "fields": {
+      "value_mg_L": {
+        "groups": 1,
+        "flagged": 3,
+        "method": "both",
+        "threshold": 2.0,
+        "min_n": 6,
+        "notes": []
+      }
+    }
+  },
+  "table_issues": [],
+  "warnings": [],
+  "assumptions": [
+    "decimal_separator_assumed:,"
+  ],
+  "rule_refs_used": {
+    "W1": 4,
+    "W2": 1,
+    "W3": 3,
+    "W4": 2,
+    "W5": 1
+  }
+}

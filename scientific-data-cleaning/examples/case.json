@@ -1,0 +1,28 @@
+{
+  "case_id": "SYNTHETIC-001",
+  "title": "Synthetic data-cleaning example (not an official test case)",
+  "workorder": "workorder.md",
+  "resources": [
+    "raw_table.csv",
+    "data_dictionary.csv",
+    "workorder.md"
+  ],
+  "output_contract": {
+    "required_files": [
+      "cleaned.csv",
+      "audit.csv",
+      "quality_report.md",
+      "result.json"
+    ],
+    "required_fields": [
+      "case_id",
+      "status",
+      "summary",
+      "quality",
+      "cleaned_rows",
+      "missing_cells",
+      "duplicate_rows_removed",
+      "outlier_flag_cells"
+    ]
+  }
+}

@@ -1,0 +1,43 @@
+token,default_reason,notes
+,empty,blank or whitespace-only cell
+NA,not_recorded,not applicable / not recorded
+N/A,not_recorded,not recorded
+N.A.,not_recorded,not recorded
+n.a.,not_recorded,not recorded
+NaN,not_recorded,not recorded
+null,not_recorded,not recorded
+none,missing,missing marker
+missing,missing,missing marker
+missing value,missing,missing marker
+not available,not_recorded,not recorded
+not reported,not_recorded,not recorded
+not recorded,not_recorded,not recorded
+not measured,not_recorded,not recorded
+not determined,not_recorded,not determined (not the same as below LOD)
+n.m.,not_recorded,not measured
+no data,not_recorded,not recorded
+no value,not_recorded,not recorded
+nil,not_recorded,not recorded
+ND,not_detected,not detected
+N.D.,not_detected,not detected
+n.d,not_detected,not detected
+not detected,not_detected,not detected
+not found,not_detected,not detected
+BDL,below_lod,below detection limit
+BLD,below_lod,below detection limit
+<LOD,below_lod,below detection limit
+<LOQ,below_loq,below quantification limit
+BLQ,below_loq,below quantification limit
+below lod,below_lod,below detection limit
+below loq,below_loq,below quantification limit
+trace,below_lod,detected but below quantification; confirm with workorder
+-,not_recorded,not recorded
+—,not_recorded,em dash; normalized to "-" before matching
+−,not_recorded,Unicode minus; normalized to "-" before matching
+-999,sentinel_suspect,confirm against data dictionary; never treat as a real measure
+−999,sentinel_suspect,U+2212 minus is normalized before matching
+-9999,sentinel_suspect,confirm against data dictionary
+-8888,sentinel_suspect,confirm against data dictionary
+0,,valid literal zero; NOT missing by default
+< numerical LOD,below_lod,numeric ``lod`` supplied by the dictionary/rules is applied after declared unit conversion
+NFKC,note,"NFKC and U+2212 normalization happen before token matching; full-width digits/ASCII variants are equivalent"

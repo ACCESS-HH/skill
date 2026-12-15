@@ -1,0 +1,141 @@
+# Scientific Data Cleaning Skill — 使用与方法说明
+
+版本：**1.1.0**（计划格式 `science-clean-plan/1`，结果格式 `science-clean-result/1`）
+
+> v1.1.0 关键修复：将内置单位表改为由质量/体积/物质的量基准生成（修正 `µg/mL→mg/L` 曾误写为 0.001 的错误，正确为 1；`µg/L→mg/L` 为 0.001）；`draft-plan` 不再把 `case.json` 自身或 `interface-example*`/示例文件当正式数据；修复内嵌字典读取；支持自动吸收结构化 unit/QC 规则、外置规则文件、内嵌 `lod`、无 BOM 的 UTF-16、表头编码修复、U+2212 负号与 NFKC 归一。完整变更见下方“版本与维护”。
+
+这是一个为「科研数据清洗与处理」任务制作的可调用 Skill。它把一次科研表格清洗拆成**可读计划 → 确定性执行 → 逐字段审计 → 机械自检**四步，重点解决：
+
+- 缺失码（空白、NA、ND、<LOD、-999）语义混用与“均值插补”；
+- 字段级 QC 上下限与统计离群混淆；
+- 只删整行重复、忽略大小写/空白/单位写法差异，或把不同批次的相似样品错并；
+- 单位、编码、分隔符、小数点/千分位、科学计数法等格式故障；
+- 质量报告的数字和结果表/输出契约对不上。
+
+## 文件结构
+
+```text
+├── SKILL.md                       # Agent 可加载的 Skill 指令（入口）
+├── README.md                      # 本文件：人类可读的使用与方法说明
+├── SUBMISSION.md                  # 好任务 / 好作品 / 好效果
+├── GITHUB_URL.txt                 # 提交根目录的公开作品链接
+├── references/
+│   ├── plan_schema.md             # 完整计划格式与全部字段
+│   ├── cleaning_playbook.md       # 工单到规则对照、常见坑、人工复核清单
+│   ├── data_dictionary_template.csv
+│   ├── missing_codes.csv
+│   └── unit_conversions.csv
+├── scripts/
+│   └── science_clean.py           # 唯一引擎与 CLI（纯标准库）
+├── tests/
+│   └── selftest.py                # 离线合成自检（非官方案例数据）
+└── examples/
+    ├── README.md                  # 合成示例说明（非正式案例结果）
+    ├── case.json / raw_table.csv / data_dictionary.csv / workorder.md / plan.json
+    └── output/                    # 由本引擎实际运行生成的示例输出
+```
+
+## 依赖与安装
+
+- **Python 3.10+**；CSV/TSV/JSON/内嵌表不需要第三方包。
+- `.xlsx` 需要 `openpyxl`；YAML 规则/字典需要 `PyYAML`（如环境提供 scientific-python，通常已包含）。
+- 无网络请求、无随机数、无外部模型调用；同一输入与同一 plan 的行级输出确定。
+- 作为 Skill 使用时，把本目录安装/复制为 `/skills/weekly-skill`（或其余 Skill 扫描目录）；入口为 `SKILL.md`。
+
+## 运行方式
+
+```bash
+python3 scripts/science_clean.py --version
+python3 scripts/science_clean.py inspect --case /input/case.json --work /app/work
+python3 scripts/science_clean.py draft-plan --case /input/case.json --work /app/work --out /app/work/plan.json
+python3 scripts/science_clean.py apply --case /input/case.json --plan /app/work/plan.json \
+  --out /app/output --work /app/work
+python3 scripts/science_clean.py verify --case /input/case.json --result /app/output/result.json
+```
+
+`auto` 会读取字典和结构化规则文件、执行其中可直接解析的缺失/单位/QC 规则，但仍不会推断自由文本工单、不会删除重复值或插补，结果固定为 `status: partial`。**最终结果必须来自逐项实现工单的 plan。** `draft-plan` 会自动吸收字典和结构化规则文件中的单位/QC 规则，并打印选中的 source 与 plan notes；若选错表或选中了示例，显式传 `--table PATH` 或 `--table case:JSON_PATH`。完整流程、工单到字段的对照、常见坑和检查清单见 `SKILL.md` 与 `references/plan_schema.md`。
+
+## 离线自检
+
+```bash
+python3 -B tests/selftest.py
+```
+
+自检在临时目录生成合成输入（不依赖官方隐藏案例），覆盖：示例文件不被误选、内嵌字典、U+2212 负号/真值 0、正确单位系数、结构化/外置规则文件、LOD、UTF-16（无 BOM）、表头乱码、嵌套输出契约与文件别名，以及随包示例/auto 模式。当前 **64 项断言**；任何失败都会以非 0 退出。
+
+## 输入
+
+- `case.json` 或等价 JSON：至少含案例标识、数据来源、数据字典、单位/QC 规则与清洗工单/输出契约；
+- 实际表格文件（CSV/TSV/JSON/XLSX）或 `case.json` 内嵌表；UTF-8/UTF-16（有 BOM 或无 BOM，自动检测）/GB18030/CP1252 等存储/编码故障会被诊断，表头乱码会被修复；
+- 清洗工单（Markdown/JSON）与输出契约（文件名、结果字段）；
+- 数据字典可来自文件或 `case.json` 结构化字段；`unit_rules`、`qc_rules`、`limits`、`rules` 等结构化规则可从 `case.json` 或外置 JSON/YAML/CSV/TSV 自动吸收（自由文本工单仍需 Agent 读并写入 plan）。
+- 计划通过 `plan.source` 支持文件路径、内嵌 `case_json` 与 inline 文本；`draft-plan` 会自动选主表并排除 `case.json` 自身、dictionary/workorder 以及 `interface-example*`/示例文件（除非显式 `--table`）。输入损坏/缺表时不会编造数据。
+- 单次 `apply` 只执行一个主表；多表/跨表合并需按案例适配器分别清洗后再显式合并。
+
+## 输出
+
+| 文件 | 用途 |
+|---|---|
+| `cleaned.csv` | 清洗后的分析表；默认带 `_record_id,_source_row,_flags`，可配置 |
+| `raw_snapshot.csv` + `raw_source/` | 原始值逐行快照与原始文件字节副本 |
+| `audit.csv` | **逐来源行 × 字段**的完整审计：原值、预解析值、清洗值、状态、缺失原因、动作、规则编号、单位与换算路径、flags |
+| `changes.csv` | 只包含发生过动作/标记的单元格及记录级去重决策 |
+| `record_status.csv` | 每行是否进入清洗表、去重组、keeper/dropped、排除原因 |
+| `issue_counts.csv` | 字段级问题计数，供表格工具直接核对 |
+| `quality_report.md` / `.json` | 人类可读与机器可读的字段级质量报告；数字与 result/issue_counts 同源 |
+| `rules_applied.json` | 引擎规则与工单规则的编号、描述、动作计数与引用 |
+| `result.json` | 主结果、汇总、契约字段、来源、限制、不确定性与验证摘要 |
+| `verification.json` | 逐项验证结果与 `result.json` 的最终 sha256 |
+| `run.log` | 运行、参数与验证日志 |
+
+**硬校验**（`verification.json`，全部由代码计算而不是人工填写）：
+
+1. `rows_in = rows_out + rows_excluded`；
+2. 字段状态计数和 = 总行数；`audit.csv` 行数 = `rows_in × fields`；
+3. 所有缺失/无效/QC 置空单元格的 clean 值为空（防止隐性插补）；
+4. 清洗表回读行数/列数、输出文件存在性；
+5. 递归解析 `output_contract` 的必需文件名/顶层字段；缺失会留在 `contract_gaps`/`status: partial`，契约要求的等价文件名由 `contract_file_aliases` 明确记录；
+6. 每个输出的 sha256/字节数与 manifest 一致（`verify --case` 可复验，并重新核对契约字段/文件）。
+
+### 自动规则吸收与契约适配
+- 字典条目中的 `unit`/`target_unit`/`missing_codes`/`min`/`max`/`lod`/`precision` 等，以及 `case.json`/规则文件中的结构化 unit/QC 规则，会进入 `draft-plan` 的字段定义（字段带 `RULE-AUTO`）。
+- 只应用有具体字段名和值结构的规则；不解析自由文本工单的隐含动作。
+- 输出契约字段的常见别名自动补齐并记录在 `result.contract_field_aliases`；缺失的等价输出文件名会生成同内容副本并记录在 `result.contract_file_aliases`。无法推断的缺口不发明，保持 `partial` 并写入 `uncertainties`。
+
+## 设计说明
+
+### 不插补
+缺失/无效值只被分类并置空；`audit.csv` 保留原值与 `missing_reason`，`_flags` 中标记 `missing:<reason>`/`invalid:<reason>`。真值 `0` 默认保留。缺失码区分 `empty`、`not_recorded`、`not_detected`、`below_lod`、`below_loq`、`sentinel_suspect` 等。
+
+### 缺省安全策略
+- 默认缺失码只应用于数值、日期、布尔、分类/单位/键等字段；**普通自由文本**（没有映射/允许集合）默认不应用 `ND` 等缺失码，避免把 `note` 里的 “not detected” 静默抹掉。
+- 去重默认 `flag`（只分组），只有工单明确键与动作才 `drop`。
+- 单位换算必须显式给出 `from/to`、`from_column`、`factor/factors` 或可由内置表唯一解析；内置表现由基准单位生成并断言（`µg/mL→mg/L=1`、`µg/L→mg/L=0.001` 等），未知单位保留原值并标记。
+- 检出限只在字典/规则明确给出 `lod` 时应用；数值低于它标为缺失 `below_lod`，不猜阈值、不插补。
+- 统计离群筛选永远只标记；QC 越界默认 `keep`，`blank/cap` 仅在工单明确要求时使用。
+- 区间值（如 1.2–1.4）不压成标量；± 不确定度保留中心值并标记，原文进审计。
+
+### 可追溯性
+每个动作有规则编号（`ENC-REPAIR`、`TXT-NORM`、`MISSING`、`CONVERT-UNIT`、`QC`、`DEDUPE`、`OUTLIER-SCREEN` 等）；字段可引用工单规则编号（`rule_refs`），`rules_applied.json` 汇总计数。原始输入文件的 sha256、编码诊断与分隔符、脚本 sha256、Python/平台、计划目录、运行时间均进入 `provenance`。
+
+### 可扩展性
+- 数据字典和结构化单位/QC 规则由 `draft-plan` 读取并生成字段骨架；`inspect` 递归发现候选表、内嵌 JSON 表、示例文件与结构化规则文件。`interface-example*`/示例文件绝不会被自动当正式数据。
+- 不支持的转换（例如拆分区间为上下界、复杂派生列、跨表连接/合并）应在 plan 之外用一个小的案例适配器实现，读取 `result.json`/`audit.csv` 后仅追加必要字段和文件，再重跑 `apply`，不要手改内部计数使其“通过”。
+- 单位表是普通 CSV，可增删；数据字典、缺失码表与计划均可另存为可读配置。
+- 计划是显式 JSON：不用 Python 表达式/任意代码，便于评审与复跑。
+
+## 限制与边界
+
+- 不做 PDF/OCR 抽取；引擎处理“实际提供的表格”。需要从 PDF 取数时先另做抽取并保留页码证据。
+- 单次 `apply` 只处理一个主表，不内置跨表 join/merge；出现多个数据表时需在适配器中显式连接并保留来源/键证据。
+- 不做插补、统计建模、假设检验、总体推断、因果判断、实验设计或出版级图表；这些属于题目范围之外。
+- 数值/日期解析覆盖常见科研格式，但极端格式（自定义区间、非标准历法、时间区间）需显式适配器。
+- `robust_z`/IQR 是诊断而非错误判定；小样本/偏态/删失数据下不可靠，必须结合 QC 与领域知识。
+- 结果 JSON 的自哈希不在自身中记录；由 `verification.json` 记录 `result.json` 的 sha256。
+
+## 版本与维护
+
+- 版本：1.1.0（2026-12）。计划/结果格式版本见各 JSON 的 `schema_version`。
+- v1.1.0 变更：修正单位表中两个错误换算；主表/字典选择排除 `case.json` 自身与 `interface-example`；修复内嵌字典崩溃；自动吸收结构化规则/外置规则文件；支持 `lod`、无 BOM UTF-16、表头编码修复、U+2212/NFKC 缺失码归一；递归契约字段/文件检查与显式别名；`verify` 重查契约。
+- 维护要点：任何规则字段变更应同步更新 `SKILL.md`、`references/plan_schema.md` 和 `examples/`；修改引擎后重跑示例并确认 `verification_passed=true`。
+- 外部来源：无（所有代码与示例为本作品原创；单位换算为公开 SI 定义的常用换算）。

@@ -1,0 +1,77 @@
+{
+  "schema_version": "science-clean-verification/1",
+  "case_id": "SYNTHETIC-001",
+  "result_path": "result.json",
+  "result_sha256": "a7b4ad73df21a6cad32119e3d432ea56bf0bd53023af04f058b4caa4e81b85e6",
+  "passed": true,
+  "checks": [
+    {
+      "id": "rows_balance",
+      "description": "input rows = output rows + excluded rows",
+      "passed": true,
+      "detail": "11 == 10 + 1"
+    },
+    {
+      "id": "status_balance",
+      "description": "valid + missing + invalid + QC-blank equals total cells",
+      "passed": true,
+      "detail": "status sum ok=True"
+    },
+    {
+      "id": "field_status_balance",
+      "description": "every field's status counts equal the input rows",
+      "passed": true,
+      "detail": "sample_id:True; analyte:True; value_mg_L:True; unit:True; unit_original:True; date:True; note:True"
+    },
+    {
+      "id": "no_imputation",
+      "description": "all missing/invalid cells have an empty cleaned value",
+      "passed": true,
+      "detail": "source values are preserved in audit.csv and raw_snapshot.csv"
+    },
+    {
+      "id": "clean_table_rows",
+      "description": "cleaned.csv data-row count equals rows_out",
+      "passed": true,
+      "detail": "file rows=10, expected=10, header_cols=10"
+    },
+    {
+      "id": "artifact_files_exist",
+      "description": "core cleaned/audit/report artifacts exist",
+      "passed": true,
+      "detail": "all present"
+    },
+    {
+      "id": "audit_row_count",
+      "description": "audit.csv has one row per source cell",
+      "passed": true,
+      "detail": "77 rows vs expected 77"
+    },
+    {
+      "id": "change_log_rows",
+      "description": "changes.csv is populated from cell and duplicate decisions",
+      "passed": true,
+      "detail": "23 change rows"
+    },
+    {
+      "id": "contract_fields",
+      "description": "all contract-required top-level result fields are present and non-null",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "id": "quality_report_files_exist",
+      "description": "markdown and JSON quality reports exist",
+      "passed": true,
+      "detail": "both present"
+    },
+    {
+      "id": "contract_files",
+      "description": "all files declared by output_contract exist in the output directory",
+      "passed": true,
+      "detail": "cleaned.csv, audit.csv, quality_report.md, result.json"
+    }
+  ],
+  "checked_at_utc": "2026-12-15T03:34:25Z",
+  "tool_version": "1.1.0"
+}

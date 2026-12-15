@@ -1,0 +1,19 @@
+science_clean.py v1.1.0 run
+case_id=SYNTHETIC-001
+plan_dir=D:\deepseek 工作区\weekly-skill\examples
+source=D:\deepseek 工作区\weekly-skill\examples\raw_table.csv
+rows_in=11 rows_out=10 fields=7
+status=completed
+verification_passed=True
+checks:
+- rows_balance: True (11 == 10 + 1)
+- status_balance: True (status sum ok=True)
+- field_status_balance: True (sample_id:True; analyte:True; value_mg_L:True; unit:True; unit_original:True; date:True; note:True)
+- no_imputation: True (source values are preserved in audit.csv and raw_snapshot.csv)
+- clean_table_rows: True (file rows=10, expected=10, header_cols=10)
+- artifact_files_exist: True (all present)
+- audit_row_count: True (77 rows vs expected 77)
+- change_log_rows: True (23 change rows)
+- contract_fields: True (none)
+- quality_report_files_exist: True (both present)
+- contract_files: True (cleaned.csv, audit.csv, quality_report.md, result.json)

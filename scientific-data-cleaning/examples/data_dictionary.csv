@@ -1,0 +1,7 @@
+field,source_column,type,unit,missing_codes,min,max,required,description,key
+sample_id,Sample ID,string,,,,,true,Sample identifier,true
+analyte,Analyte,string,,,,,true,Analyte,
+value,Value,number,mg/L,NA;ND;-999,0,200,true,Measured concentration,
+unit_original,Unit,unit,,,,,true,Original unit,
+date,Date,date,,,,,true,Measurement date,
+note,Note,string,,,,,false,Note,

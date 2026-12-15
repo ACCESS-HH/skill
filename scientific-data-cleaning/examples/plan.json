@@ -1,0 +1,189 @@
+{
+  "schema_version": "science-clean-plan/1",
+  "case_id": "SYNTHETIC-001",
+  "source": {
+    "path": "raw_table.csv",
+    "encoding": "auto",
+    "delimiter": ";",
+    "header_row": 0
+  },
+  "dictionary": "data_dictionary.csv",
+  "include_unlisted": false,
+  "treat_sentinels_as_missing": true,
+  "columns": [
+    {
+      "name": "sample_id",
+      "source": "Sample ID",
+      "type": "string",
+      "role": "key",
+      "required": true,
+      "rule_refs": [
+        "W1"
+      ]
+    },
+    {
+      "name": "analyte",
+      "source": "Analyte",
+      "type": "string",
+      "role": "key",
+      "required": true,
+      "rule_refs": [
+        "W4"
+      ]
+    },
+    {
+      "name": "value_mg_L",
+      "source": "Value",
+      "type": "number",
+      "unit": {
+        "from_column": "unit_original",
+        "to": "mg/L",
+        "factors": {
+          "mg/L": {
+            "factor": "1",
+            "to": "mg/L"
+          },
+          "µg/mL": {
+            "factor": "1",
+            "to": "mg/L"
+          },
+          "µg/L": {
+            "factor": "0.001",
+            "to": "mg/L"
+          },
+          "ng/mL": {
+            "factor": "0.001",
+            "to": "mg/L"
+          }
+        }
+      },
+      "qc": {
+        "min": "0",
+        "max": "200",
+        "on_violation": "keep",
+        "required": true
+      },
+      "rule_refs": [
+        "W1",
+        "W2",
+        "W3",
+        "W5"
+      ]
+    },
+    {
+      "name": "unit",
+      "source": null,
+      "type": "string",
+      "constant": "mg/L",
+      "rule_refs": [
+        "W3"
+      ]
+    },
+    {
+      "name": "unit_original",
+      "source": "Unit",
+      "type": "unit",
+      "rule_refs": [
+        "W1",
+        "W3"
+      ]
+    },
+    {
+      "name": "date",
+      "source": "Date",
+      "type": "date",
+      "day_first": false,
+      "required": true,
+      "rule_refs": [
+        "W4"
+      ]
+    },
+    {
+      "name": "note",
+      "source": "Note",
+      "type": "string",
+      "rule_refs": [
+        "W1"
+      ]
+    }
+  ],
+  "duplicates": {
+    "enabled": true,
+    "action": "drop",
+    "key": [
+      "sample_id",
+      "analyte",
+      "unit",
+      "date"
+    ],
+    "keep": "first",
+    "casefold": true,
+    "allow_missing_in_key": false
+  },
+  "anomalies": {
+    "enabled": true,
+    "method": "both",
+    "threshold": 2.0,
+    "min_n": 6,
+    "iqr_factor": 1.5,
+    "flag_only": true,
+    "fields": "all_numeric"
+  },
+  "outputs": {
+    "clean_table": "cleaned.csv",
+    "raw_snapshot": "raw_snapshot.csv",
+    "audit": "audit.csv",
+    "changes": "changes.csv",
+    "record_status": "record_status.csv",
+    "quality_report_json": "quality_report.json",
+    "quality_report_md": "quality_report.md",
+    "issue_counts": "issue_counts.csv",
+    "result_json": "result.json",
+    "rules_json": "rules_applied.json",
+    "verification_json": "verification.json",
+    "include_provenance_columns": true
+  },
+  "rules": [
+    {
+      "id": "W1",
+      "description": "Preserve source values and record all changes.",
+      "source": "workorder item 1"
+    },
+    {
+      "id": "W2",
+      "description": "Classify blank/ND/-999 as missing; never impute.",
+      "source": "workorder item 2"
+    },
+    {
+      "id": "W3",
+      "description": "Convert declared units to mg/L (1 µg/mL = 1 mg/L); emit canonical unit.",
+      "source": "workorder item 3"
+    },
+    {
+      "id": "W4",
+      "description": "Deduplicate by sample_id+analyte+unit+date, keep first.",
+      "source": "workorder item 4"
+    },
+    {
+      "id": "W5",
+      "description": "Flag out-of-range values and robust outliers; do not delete automatically.",
+      "source": "workorder item 5"
+    }
+  ],
+  "result_extra": {
+    "cleaned_rows": "{{summary.rows_out}}",
+    "missing_cells": "{{summary.missing_cells}}",
+    "duplicate_rows_removed": "{{summary.rows_excluded}}",
+    "outlier_flag_cells": "{{summary.outlier_flagged_cells}}"
+  },
+  "workorder_summary": {
+    "source": "workorder.md",
+    "actions": [
+      "convert declared units to mg/L (1 µg/mL = 1 mg/L)",
+      "dedupe by declared key",
+      "flag QC/outliers",
+      "no imputation",
+      "audit all changes"
+    ]
+  }
+}

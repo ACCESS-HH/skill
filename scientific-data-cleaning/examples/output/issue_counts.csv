@@ -1,0 +1,8 @@
+field,type,rows_total,status_valid,status_missing,status_invalid,status_qc_blank,missing_rate,qc_flagged,qc_capped,outliers_flagged,converted,mapped,required_missing
+sample_id,string,11,11,0,0,0,0.0,0,0,0,0,0,0
+analyte,string,11,11,0,0,0,0.0,0,0,0,0,0,0
+value_mg_L,number,11,7,3,1,0,0.272727,1,0,2,1,0,4
+unit,string,11,11,0,0,0,0.0,0,0,0,0,0,0
+unit_original,unit,11,11,0,0,0,0.0,0,0,0,0,0,0
+date,date,11,11,0,0,0,0.0,0,0,0,0,0,0
+note,string,11,11,0,0,0,0.0,0,0,0,0,0,0

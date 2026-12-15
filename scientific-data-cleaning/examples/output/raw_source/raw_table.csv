@@ -1,0 +1,12 @@
+Sample ID;Analyte;Value;Unit;Date;Note
+S1;Glucose;5.20;mg/L;2024-01-02;
+ S1 ;Glucose;5.20;Âµg/mL;2024-01-02;duplicate unit variant + double-encoded unit
+S2;Glucose;ND;mg/L;2024-01-02;not detected
+S3;Glucose;0;mg/L;2024-01-03;true zero
+S4;Glucose;-999;mg/L;2024-01-03;sentinel
+S5;Glucose;1.23E+01;mg/L;2024-01-04;scientific notation
+S6;Glucose;;mg/L;2024-01-04;blank
+S7;Glucose;abc;mg/L;2024-01-05;invalid
+S8;Glucose;250.0;mg/L;2024-01-06;high
+S9;Glucose;1,23;mg/L;2024-01-07;decimal comma
+S10;Glucose;1.200;mg/L;2024-01-08;trailing zeros

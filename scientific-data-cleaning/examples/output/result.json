@@ -1,0 +1,656 @@
+{
+  "schema_version": "science-clean-result/1",
+  "case_id": "SYNTHETIC-001",
+  "status": "completed",
+  "summary": {
+    "rows_in": 11,
+    "rows_out": 10,
+    "rows_excluded": 1,
+    "fields": 7,
+    "missing_cells": 3,
+    "invalid_cells": 1,
+    "status_valid_cells": 73,
+    "status_missing_cells": 3,
+    "status_invalid_cells": 1,
+    "status_qc_blank_cells": 0,
+    "qc_flagged_cells": 1,
+    "outlier_flagged_cells": 2,
+    "converted_cells": 1,
+    "mapped_cells": 0,
+    "required_missing_cells": 4,
+    "duplicate_groups": 1,
+    "duplicate_rows_excluded": 1,
+    "exact_duplicate_groups": 0,
+    "incomplete_duplicate_key_records": 0,
+    "anomaly_screening_flagged": 3,
+    "cells_total": 77,
+    "status_sum_ok": true,
+    "selected_fields": 7
+  },
+  "quality": {
+    "rows": {
+      "input": 11,
+      "output": 10,
+      "excluded": 1,
+      "duplicate_rows_dropped": 1
+    },
+    "totals": {
+      "cells_total": 77,
+      "status_valid": 73,
+      "status_missing": 3,
+      "status_invalid": 1,
+      "status_qc_blank": 0,
+      "missing_cells": 3,
+      "invalid_cells": 1,
+      "qc_flagged_cells": 1,
+      "qc_blanked_cells": 0,
+      "qc_capped_cells": 0,
+      "outlier_flagged_cells": 2,
+      "converted_cells": 1,
+      "mapped_cells": 0,
+      "required_missing_cells": 4,
+      "uncertainty_cells": 0
+    },
+    "missing_by_reason": {
+      "not_detected": 1,
+      "sentinel_suspect": 1,
+      "empty": 1
+    },
+    "missing_by_reason_field": {
+      "sample_id": {},
+      "analyte": {},
+      "value_mg_L": {
+        "not_detected": 1,
+        "sentinel_suspect": 1,
+        "empty": 1
+      },
+      "unit": {},
+      "unit_original": {},
+      "date": {},
+      "note": {}
+    },
+    "per_field": [
+      {
+        "field": "sample_id",
+        "type": "string",
+        "role": "key",
+        "rows_total": 11,
+        "status_valid": 11,
+        "status_missing": 0,
+        "status_invalid": 0,
+        "status_qc_blank": 0,
+        "status_sum_ok": true,
+        "missing_rate": 0.0,
+        "invalid_rate": 0.0,
+        "missing_reasons": {},
+        "qc_flagged": 0,
+        "qc_capped": 0,
+        "outliers_flagged": 0,
+        "converted": 0,
+        "mapped": 0,
+        "required_missing": 0,
+        "uncertainty_present": 0,
+        "missing_included_rows": 0
+      },
+      {
+        "field": "analyte",
+        "type": "string",
+        "role": "key",
+        "rows_total": 11,
+        "status_valid": 11,
+        "status_missing": 0,
+        "status_invalid": 0,
+        "status_qc_blank": 0,
+        "status_sum_ok": true,
+        "missing_rate": 0.0,
+        "invalid_rate": 0.0,
+        "missing_reasons": {},
+        "qc_flagged": 0,
+        "qc_capped": 0,
+        "outliers_flagged": 0,
+        "converted": 0,
+        "mapped": 0,
+        "required_missing": 0,
+        "uncertainty_present": 0,
+        "missing_included_rows": 0
+      },
+      {
+        "field": "value_mg_L",
+        "type": "number",
+        "role": null,
+        "rows_total": 11,
+        "status_valid": 7,
+        "status_missing": 3,
+        "status_invalid": 1,
+        "status_qc_blank": 0,
+        "status_sum_ok": true,
+        "missing_rate": 0.272727,
+        "invalid_rate": 0.090909,
+        "missing_reasons": {
+          "not_detected": 1,
+          "sentinel_suspect": 1,
+          "empty": 1
+        },
+        "qc_flagged": 1,
+        "qc_capped": 0,
+        "outliers_flagged": 2,
+        "converted": 1,
+        "mapped": 0,
+        "required_missing": 4,
+        "uncertainty_present": 0,
+        "missing_included_rows": 3
+      },
+      {
+        "field": "unit",
+        "type": "string",
+        "role": null,
+        "rows_total": 11,
+        "status_valid": 11,
+        "status_missing": 0,
+        "status_invalid": 0,
+        "status_qc_blank": 0,
+        "status_sum_ok": true,
+        "missing_rate": 0.0,
+        "invalid_rate": 0.0,
+        "missing_reasons": {},
+        "qc_flagged": 0,
+        "qc_capped": 0,
+        "outliers_flagged": 0,
+        "converted": 0,
+        "mapped": 0,
+        "required_missing": 0,
+        "uncertainty_present": 0,
+        "missing_included_rows": 0
+      },
+      {
+        "field": "unit_original",
+        "type": "unit",
+        "role": null,
+        "rows_total": 11,
+        "status_valid": 11,
+        "status_missing": 0,
+        "status_invalid": 0,
+        "status_qc_blank": 0,
+        "status_sum_ok": true,
+        "missing_rate": 0.0,
+        "invalid_rate": 0.0,
+        "missing_reasons": {},
+        "qc_flagged": 0,
+        "qc_capped": 0,
+        "outliers_flagged": 0,
+        "converted": 0,
+        "mapped": 0,
+        "required_missing": 0,
+        "uncertainty_present": 0,
+        "missing_included_rows": 0
+      },
+      {
+        "field": "date",
+        "type": "date",
+        "role": null,
+        "rows_total": 11,
+        "status_valid": 11,
+        "status_missing": 0,
+        "status_invalid": 0,
+        "status_qc_blank": 0,
+        "status_sum_ok": true,
+        "missing_rate": 0.0,
+        "invalid_rate": 0.0,
+        "missing_reasons": {},
+        "qc_flagged": 0,
+        "qc_capped": 0,
+        "outliers_flagged": 0,
+        "converted": 0,
+        "mapped": 0,
+        "required_missing": 0,
+        "uncertainty_present": 0,
+        "missing_included_rows": 0
+      },
+      {
+        "field": "note",
+        "type": "string",
+        "role": null,
+        "rows_total": 11,
+        "status_valid": 11,
+        "status_missing": 0,
+        "status_invalid": 0,
+        "status_qc_blank": 0,
+        "status_sum_ok": true,
+        "missing_rate": 0.0,
+        "invalid_rate": 0.0,
+        "missing_reasons": {},
+        "qc_flagged": 0,
+        "qc_capped": 0,
+        "outliers_flagged": 0,
+        "converted": 0,
+        "mapped": 0,
+        "required_missing": 0,
+        "uncertainty_present": 0,
+        "missing_included_rows": 0
+      }
+    ]
+  },
+  "duplicates": {
+    "enabled": true,
+    "key": [
+      "sample_id",
+      "analyte",
+      "unit",
+      "date"
+    ],
+    "action": "drop",
+    "keep": "first",
+    "groups": [
+      {
+        "group_id": "DUPE-0001",
+        "key": [
+          "s1",
+          "glucose",
+          "mg/l",
+          "2024-01-02"
+        ],
+        "record_ids": [
+          "R00001",
+          "R00002"
+        ],
+        "keeper_id": "R00001",
+        "action": "drop",
+        "count": 2
+      }
+    ],
+    "exact_duplicate_groups": 0,
+    "exact_groups": [],
+    "incomplete_key_records": []
+  },
+  "outlier_screening": {
+    "enabled": true,
+    "methods": [
+      "robust_z",
+      "iqr"
+    ],
+    "flags": 3,
+    "fields": {
+      "value_mg_L": {
+        "groups": 1,
+        "flagged": 3,
+        "method": "both",
+        "threshold": 2.0,
+        "min_n": 6,
+        "notes": []
+      }
+    }
+  },
+  "table": {
+    "path": "D:\\deepseek 工作区\\weekly-skill\\examples\\raw_table.csv",
+    "format": "csv",
+    "encoding": "utf-8",
+    "delimiter": ";",
+    "n_rows": 11,
+    "n_columns": 6,
+    "source_bytes": 540,
+    "source_sha256": "932d345ef00ec06538bddc70d79f2a8329ec8886756d4108c388af1d9e545b87",
+    "issues": [],
+    "warnings": []
+  },
+  "outputs": {
+    "clean_table": {
+      "path": "cleaned.csv",
+      "bytes": 1062,
+      "sha256": "0b9054fd919f9ed076c04e5597bce14ab2409c56a07b6bf990e72ad49e46facf"
+    },
+    "raw_snapshot": {
+      "path": "raw_snapshot.csv",
+      "bytes": 619,
+      "sha256": "071d6668896293128d241c524ecbcfc71c4e946c0acd2abc542bb23b97574ea3"
+    },
+    "audit": {
+      "path": "audit.csv",
+      "bytes": 9892,
+      "sha256": "260733a29bc92dbbdf2b50189ebfbcecd9e4ed32a5999371e2eba0d1434fb743"
+    },
+    "changes": {
+      "path": "changes.csv",
+      "bytes": 3622,
+      "sha256": "b38996781521d1d525062beec4c17976062002a7d2ed9e710c969879059fa59d"
+    },
+    "record_status": {
+      "path": "record_status.csv",
+      "bytes": 866,
+      "sha256": "121375f7913ff9b3a1a1a00b19a176db6dac0442c7aa7f5c1d3dd2af89198bfe"
+    },
+    "quality_report_json": {
+      "path": "quality_report.json",
+      "bytes": 5555,
+      "sha256": "89cfc04c03722f5978f7078504b09580e30b8d6e8b3d61acaf3111d460365041"
+    },
+    "quality_report_md": {
+      "path": "quality_report.md",
+      "bytes": 2372,
+      "sha256": "b91927fdd87a93f62b106d9343359db7b053413deefbdee1d53ead9be52b6273"
+    },
+    "issue_counts": {
+      "path": "issue_counts.csv",
+      "bytes": 469,
+      "sha256": "66b6989d4b7e4c6ccbb9de12f6c5264e722626728701fd421dd109ee29a160bb"
+    },
+    "rules_json": {
+      "path": "rules_applied.json",
+      "bytes": 2893,
+      "sha256": "45290af7352e04ea1d44f71c1eb2ff7ed523bebb279ea34c31f1da9cb015faa7"
+    },
+    "raw_source_copy": {
+      "path": "raw_source/raw_table.csv",
+      "source_path": "D:\\deepseek 工作区\\weekly-skill\\examples\\raw_table.csv",
+      "sha256": "932d345ef00ec06538bddc70d79f2a8329ec8886756d4108c388af1d9e545b87",
+      "bytes": 540
+    },
+    "run_log": {
+      "path": "run.log",
+      "bytes": 909,
+      "sha256": "12fef81442802c635e1594ea617a842fb9534b54bf9159a1d45e3d0b8550cbc0"
+    },
+    "result_json": {
+      "path": "result.json"
+    },
+    "verification_json": {
+      "path": "verification.json"
+    }
+  },
+  "rules": {
+    "generated_rules": [
+      {
+        "id": "CONST",
+        "description": "Emit a declared constant output field.",
+        "count": 11,
+        "actions": [
+          "derive_constant"
+        ]
+      },
+      {
+        "id": "CONVERT-UNIT",
+        "description": "Convert numeric values to a declared target unit.",
+        "count": 1,
+        "actions": [
+          "convert_unit"
+        ]
+      },
+      {
+        "id": "DUPLICATE_GROUP",
+        "description": "duplicate_group",
+        "count": 1,
+        "actions": [
+          "duplicate_group"
+        ]
+      },
+      {
+        "id": "ENC-REPAIR",
+        "description": "Repair detectable UTF-8-as-legacy mojibake when marker count decreases.",
+        "count": 1,
+        "actions": [
+          "repair_encoding"
+        ]
+      },
+      {
+        "id": "MISSING",
+        "description": "Classify a declared/default missing or censored token.",
+        "count": 2,
+        "actions": [
+          "classify_missing"
+        ]
+      },
+      {
+        "id": "PARSE-NUMBER",
+        "description": "Parse a numeric expression with Decimal arithmetic.",
+        "count": 2,
+        "actions": [
+          "parse_number"
+        ]
+      },
+      {
+        "id": "QC",
+        "description": "Flag a value that violates a declared metric/QC rule.",
+        "count": 1,
+        "actions": [
+          "qc_flag"
+        ]
+      },
+      {
+        "id": "TXT-NORM",
+        "description": "Trim outer whitespace, normalise Unicode NFC and odd spaces.",
+        "count": 1,
+        "actions": [
+          "normalize_text"
+        ]
+      }
+    ],
+    "workorder_rules": [
+      {
+        "id": "W1",
+        "description": "Preserve source values and record all changes.",
+        "source": "workorder item 1"
+      },
+      {
+        "id": "W2",
+        "description": "Classify blank/ND/-999 as missing; never impute.",
+        "source": "workorder item 2"
+      },
+      {
+        "id": "W3",
+        "description": "Convert declared units to mg/L (1 µg/mL = 1 mg/L); emit canonical unit.",
+        "source": "workorder item 3"
+      },
+      {
+        "id": "W4",
+        "description": "Deduplicate by sample_id+analyte+unit+date, keep first.",
+        "source": "workorder item 4"
+      },
+      {
+        "id": "W5",
+        "description": "Flag out-of-range values and robust outliers; do not delete automatically.",
+        "source": "workorder item 5"
+      }
+    ],
+    "documented_rule_ids": [
+      "W1",
+      "W2",
+      "W3",
+      "W4",
+      "W5"
+    ],
+    "rule_refs_used": {
+      "W1": 4,
+      "W2": 1,
+      "W3": 3,
+      "W4": 2,
+      "W5": 1
+    },
+    "unreferenced_documented_rules": [],
+    "undocumented_rule_refs": [],
+    "action_counts": {
+      "classify_missing": 2,
+      "convert_unit": 1,
+      "derive_constant": 11,
+      "duplicate_group": 1,
+      "normalize_text": 1,
+      "parse_number": 2,
+      "qc_flag": 1,
+      "repair_encoding": 1
+    },
+    "rule_counts": {
+      "CONST": 11,
+      "CONVERT-UNIT": 1,
+      "DEDUPE": 1,
+      "ENC-REPAIR": 1,
+      "MISSING": 2,
+      "PARSE-NUMBER": 2,
+      "QC": 1,
+      "TXT-NORM": 1
+    }
+  },
+  "sources": {
+    "table": null,
+    "raw_source": {
+      "path": "raw_source/raw_table.csv",
+      "source_path": "D:\\deepseek 工作区\\weekly-skill\\examples\\raw_table.csv",
+      "sha256": "932d345ef00ec06538bddc70d79f2a8329ec8886756d4108c388af1d9e545b87",
+      "bytes": 540
+    },
+    "case_json": "D:\\deepseek 工作区\\weekly-skill\\examples\\case.json"
+  },
+  "spec_warnings": [],
+  "workorder": {
+    "source": "workorder.md",
+    "actions": [
+      "convert declared units to mg/L (1 µg/mL = 1 mg/L)",
+      "dedupe by declared key",
+      "flag QC/outliers",
+      "no imputation",
+      "audit all changes"
+    ]
+  },
+  "uncertainties": [
+    {
+      "code": "sentinel_suspect_missing",
+      "count": 1,
+      "detail": "Tokens such as -999 were classified as missing by the default sentinel rule and retained in audit; confirm against the workorder."
+    },
+    {
+      "code": "invalid_source_values",
+      "count": 1,
+      "detail": "Values that could not be parsed/validated were blanked in the clean table and preserved in audit."
+    },
+    {
+      "code": "qc_rule_violations",
+      "count": 1,
+      "detail": "Values outside declared QC bounds/sets were flagged (some policies may blank or cap them)."
+    },
+    {
+      "code": "outlier_screen_flags",
+      "count": 2,
+      "detail": "Statistical outlier screening flagged candidates; they were not dropped or altered."
+    }
+  ],
+  "assumptions": [
+    "decimal_separator_assumed:,"
+  ],
+  "verification": {
+    "passed": true,
+    "checks": [
+      {
+        "id": "rows_balance",
+        "description": "input rows = output rows + excluded rows",
+        "passed": true,
+        "detail": "11 == 10 + 1"
+      },
+      {
+        "id": "status_balance",
+        "description": "valid + missing + invalid + QC-blank equals total cells",
+        "passed": true,
+        "detail": "status sum ok=True"
+      },
+      {
+        "id": "field_status_balance",
+        "description": "every field's status counts equal the input rows",
+        "passed": true,
+        "detail": "sample_id:True; analyte:True; value_mg_L:True; unit:True; unit_original:True; date:True; note:True"
+      },
+      {
+        "id": "no_imputation",
+        "description": "all missing/invalid cells have an empty cleaned value",
+        "passed": true,
+        "detail": "source values are preserved in audit.csv and raw_snapshot.csv"
+      },
+      {
+        "id": "clean_table_rows",
+        "description": "cleaned.csv data-row count equals rows_out",
+        "passed": true,
+        "detail": "file rows=10, expected=10, header_cols=10"
+      },
+      {
+        "id": "artifact_files_exist",
+        "description": "core cleaned/audit/report artifacts exist",
+        "passed": true,
+        "detail": "all present"
+      },
+      {
+        "id": "audit_row_count",
+        "description": "audit.csv has one row per source cell",
+        "passed": true,
+        "detail": "77 rows vs expected 77"
+      },
+      {
+        "id": "change_log_rows",
+        "description": "changes.csv is populated from cell and duplicate decisions",
+        "passed": true,
+        "detail": "23 change rows"
+      },
+      {
+        "id": "contract_fields",
+        "description": "all contract-required top-level result fields are present and non-null",
+        "passed": true,
+        "detail": "none"
+      },
+      {
+        "id": "quality_report_files_exist",
+        "description": "markdown and JSON quality reports exist",
+        "passed": true,
+        "detail": "both present"
+      },
+      {
+        "id": "contract_files",
+        "description": "all files declared by output_contract exist in the output directory",
+        "passed": true,
+        "detail": "cleaned.csv, audit.csv, quality_report.md, result.json"
+      }
+    ],
+    "verification_file": "verification.json"
+  },
+  "limitations": [
+    "No missing or invalid source value was imputed. Missing/invalid cells are blank in cleaned.csv and retained in audit.csv/raw_snapshot.csv.",
+    "Statistical outlier screening is a flag-only diagnostic, not evidence that a value is erroneous; no value was removed or winsorised by that screening.",
+    "The cleaned result is descriptive of the supplied table; no population inference, causal claim or hypothesis test was performed unless the surrounding task explicitly requests and supplies a method.",
+    "Unit conversion and duplicate removal are performed only when declared in the cleaning plan. The raw unit and raw duplicate records remain auditable.",
+    "PDF/OCR extraction is out of scope for this script; it operates on the table actually supplied in the inputs."
+  ],
+  "provenance": {
+    "tool": "science_clean.py",
+    "version": "1.1.0",
+    "command": "python.exe weekly-skill\\scripts\\science_clean.py apply --case weekly-skill\\examples\\case.json --plan weekly-skill\\examples\\plan.json --out D:\\deepseek 工作区\\challenge-a0e888fa_evidence\\test_cases\\final_example_out --work D:\\deepseek 工作区\\challenge-a0e888fa_evidence\\test_cases\\final_example_work",
+    "started_at_utc": "2026-12-15T03:34:24Z",
+    "finished_at_utc": "2026-12-15T03:34:25Z",
+    "python": "3.12.10",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "script_sha256": "d4bf28ed27f268996d87e4afc71218bbd61cbd87575e7aaf16b87b97c96c671f",
+    "plan_sha256": null,
+    "case_path": "D:\\deepseek 工作区\\weekly-skill\\examples\\case.json",
+    "case_sha256": "fc534020552994d924ca05df24edbd5a05ff891445154fe522599ec1d0d83734"
+  },
+  "output_contract": {
+    "required_files": [
+      "cleaned.csv",
+      "audit.csv",
+      "quality_report.md",
+      "result.json"
+    ],
+    "required_fields": [
+      "case_id",
+      "status",
+      "summary",
+      "quality",
+      "cleaned_rows",
+      "missing_cells",
+      "duplicate_rows_removed",
+      "outlier_flag_cells"
+    ]
+  },
+  "cleaned_rows": 10,
+  "missing_cells": 3,
+  "duplicate_rows_removed": 1,
+  "outlier_flag_cells": 2,
+  "contract_field_aliases": {
+    "cleaned_rows": "summary.rows_out",
+    "missing_cells": "summary.missing_cells",
+    "duplicate_rows_removed": "summary.rows_excluded",
+    "outlier_flag_cells": "summary.outlier_flagged_cells"
+  }
+}
