@@ -15,8 +15,9 @@
    python3 <skill-dir>/scripts/series_forge.py inspect --case /input/case.json --work /app/work --json
    ```
 
-   产物 `case_profile.json` 包含：案例 id、任务摘要、实际序列图、样式路径与原始样式、素材映射、
-   术语映射、契约字段/文件、工具检测信息。若 `style.json` 为空或未发现，必须明确记录并用参考图覆盖。
+   产物 `case_profile.json` 包含：案例 id、任务摘要、实际序列图（`series_paths`）、素材（`asset_files`）、
+   系列/素材分类依据（`series_detection`）、必需新图提示（`new_figure_hints`）、样式路径与原始样式、
+   素材映射、术语映射、契约字段/文件。若 `style.json` 为空或未发现，必须明确记录并用参考图覆盖。
 4. 阅读任务中的“必须保留”和“允许修改”：
    - 哪些图必须保留？是否要新增/替换其中一张？输出命名是什么？
    - 哪些对象/素材必须出现、出现几次？是否指定左右/上下/面板顺序？
@@ -46,14 +47,18 @@ python3 <skill-dir>/scripts/series_forge.py draft-plan \
 `draft-plan` 会：
 - 为发现的每张系列图创建 `restyle` 条目，并默认把第一张设为 `reference`；
 - 如果发现素材且对象可匹配，默认 `use_assets: "matching"`（**这是一个起点，不是最终决定**）；
-- 填入发现的 `style.json`、`assets_map.json`、`terms.csv`。
+- 填入发现的 `style.json`、`assets_map.json`、`terms.csv`；
+- 检查 `output_contract.required_files`：若要求的 `series_*` 图片在输入中不存在且任务要求新增图，
+  自动添加 `mode: "image"` 的必需新图占位，并写入 `notes`（同时在 `inspect` 的 `new_figure_hints` 可见）；
+- 按 `series_*` 命名与 `assets_map` 分类素材，避免把同目录的 `sample_tube.svg` 等素材当成系列图。
 
 随后必须手工审阅并编辑：
 
 - 如果案例不需要替换已有对象，把 `use_assets` 改为 `false` 或需要的素材键数组；
-- 如果对象键与素材键不同，加 `replace_assets` 映射；
-- 如果需要新增/替换图，添加 `compose` 或 `image` → `external` 条目；
-- 按 `output_contract` 调整 `output_svg`/`output_png` 与额外字段；
+- 如果对象键与素材键不同，加 `replace_assets` 映射；对象组无 id/class 时检查 `label_ancestor` 回退是否合理；
+- 对每个 `mode: "image"` 占位：能用给定素材/顺序组成时改成 `compose`，否则保留并补 prompt、objects、
+  references；不要删掉契约要求的输出图；
+- 按 `output_contract` 调整 `output_svg`/`output_png` 与额外字段；`image` 占位的输出名必须与契约一致；
 - 若 `style.json` 无法自动解析，补 `style_overrides`。
 
 完整字段见 [`plan_schema.md`](plan_schema.md)。
@@ -73,7 +78,10 @@ python3 <skill-dir>/scripts/series_forge.py apply \
   同一对象跨图配色一致；
 - `content_preserved` 是否通过：除 `terms.csv`/`terms_map` 指定的映射外，文本多重集合一致；
   viewBox 不变；
-- 视觉检查：文字、素材、箭头、节点数、是否重叠/裁切。
+- 视觉检查：文字、素材、箭头、节点数、是否重叠/裁切；
+- 如果出现 `image_model_requests.json`，说明有必需的 image 图尚未生成；先走第 4.2 节，不要提前结束。
+- SVG 内 `<style>` 的 CSS 选择器/CSS 变量/HSL 会参与有效样式计算；脚本重写目标颜色/字体时会用内联
+  样式覆盖旧规则。复杂伪类或外部 `!important` 不在完整 CSS 引擎范围内，必要时显式覆盖。
 
 如果视觉上素材与箭头/标签位置不协调，可以：
 - 用 `compose` 重建，或给对象指定 `box: true` 并重排；
@@ -100,12 +108,15 @@ python3 <skill-dir>/scripts/series_forge.py apply \
 
 只在需要新绘制时使用；步骤：
 
-1. 先让已有图完成 `apply`，得到统一的参考图和 `style_sheet.svg`/`style_prompt.txt`。
-2. 按 [`image_model.md`](image_model.md) 构造 prompt 与参考图列表，调用运行时工具。
-3. 逐项核对标签、对象/素材身份、数量、方向、箭头、风格、背景和比例。
-4. 如果工具输出 SVG：把文件放到 `/app/work/generated/<id>.svg`，在 plan 中加 `external` 条目，重跑 `apply`。
-5. 如果工具只输出 PNG 且案例要求可编辑 SVG：以模型图为视觉参考，用 `compose`/SVG 重建对象、文字和连接；
-   不能把纯位图包装成“可编辑”交付。若案例允许位图，记录 limitation。
+1. 先让已有图完成 `apply`，得到统一的参考图、`style_sheet.svg`/`style_prompt.txt` 和
+   `image_model_requests.json`（`mode=image` 图）。若没有该请求文件但有必需新图，检查 plan 是否漏项。
+2. 按请求文件中的 prompt 与参考图列表（也见 [`image_model.md`](image_model.md)）调用运行时工具，
+   一次性只生成一个图；核对风格、参考素材、对象数量、标签和方向。
+3. 保存到 `/app/work/generated/<id>.svg`（优先）或 `/app/work/generated/<id>.png`；在 **同一 figure** 写
+   `generated_svg` 或 `generated_image`（后者可生成 self-contained SVG，但仍是 `partial`）。
+4. 重跑 `apply`；若为 SVG 会重新套样式并尝试完成；若为 PNG，检查是否满足可编辑 SVG 要求。
+   状态仍为 pending 或 partial 的图必须处理/如实记录，不要把第一次 apply 的 partial 当完成。
+5. 逐项核对标签、对象/素材身份、数量、方向、箭头、风格、背景和比例；都通过后再跑 `verify`。
 
 ## 5. 验收与输出契约
 

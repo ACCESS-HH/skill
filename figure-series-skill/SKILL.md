@@ -4,12 +4,17 @@ description: >
   科研系列图风格统一与素材复用：处理多张现有/新增/替换的科研图稿以及
   style.json、assets_map.json、terms.csv；锁定配色、字体、字号、线宽、箭头、背景和对象画法，
   保留科学内容、标签、布局方向与节点数量，输出可编辑 SVG、PNG 预览以及可复用的样式与素材配置，
-  并指导生图模型完成需要新绘制或替换的图稿。Use when a task requires a consistent series of
+  自动为必需但输入中不存在的新图生成 image-model 请求，并在生图后回填、重跑和核对。支持 CSS
+  作用域选择器/变量/HSL 与对象标签回退绑定。Use when a task requires a consistent series of
   scientific figures, reusable object/asset mapping and style configuration, editable SVG plus PNG
   previews, or image-model generation that keeps content and layout aligned with an existing series.
 ---
 
 # Series Forge — 科研系列图的素材复用与风格统一
+
+> **v1.1**：新增必需新图的自动识别与 `image_model_requests.json` 闭环、素材与系列同目录时的
+> 自动区分、嵌套/多形态 `assets_map` 解析、对象标签回退绑定、CSS 作用域选择器/CSS 变量/HSL
+> 色彩解析，以及更完整的输出契约字段/文件名别名。
 
 这个 Skill 把“系列图风格统一”拆成**样式锁定（style lock）**、**内容锁定（content lock）**、
 **素材/术语复用**、**可编辑交付与验证**四件事。它既能处理已有 SVG 系列，也能：
@@ -42,14 +47,15 @@ SKILL_DIR=/path/to/this/skill
 python3 "$SKILL_DIR/scripts/series_forge.py" inspect \
   --case /input/case.json --work /app/work --json
 
-# 2) 生成可编辑的起始计划（会重排样式、按匹配素材替换对象）
+# 2) 生成可编辑的起始计划（会重排样式、按匹配素材替换对象；为必需但缺失的新图加 image 占位）
 python3 "$SKILL_DIR/scripts/series_forge.py" draft-plan \
   --case /input/case.json --work /app/work --out /app/work/plan.json
 
-# 3) 阅读 task.md / case.json / output_contract，必要时编辑 plan.json：
-#    - 哪些图保留，哪些图新增/替换；
+# 3) 阅读 inspect 输出和 task.md / case.json / output_contract，再编辑 plan.json：
+#    - 哪些图保留，哪些图新增/替换；check new_figure_hints 与 required_files；
 #    - 是否使用素材、对象与素材的对应关系；
-#    - 新图用 compose 还是生图模型；
+#    - 新图用 compose 还是生图模型；draft-plan 会把 required_files 里缺失的 series_* 图
+#      作为 mode=image 占位，但必须在 apply 后按 image_model_requests.json 完成生成；
 #    - 输出文件名与 output_contract 对齐。
 
 # 4) 生成图稿、预览、样式配置、素材映射、result.json、report.md
@@ -57,13 +63,22 @@ python3 "$SKILL_DIR/scripts/series_forge.py" apply \
   --case /input/case.json --plan /app/work/plan.json \
   --out /app/output --work /app/work --json
 
-# 5) 复核样式一致性、内容保持、素材、契约与 PNG
+# 5) 若 status=partial 且 /app/output/image_model_requests.json 存在：
+#    这不是最终交付。按请求文件与 references 调用运行时图像生成/编辑工具，逐项核对后把
+#    generated_svg（优先，可编辑矢量）或 generated_image 写入对应 figure，再重跑 apply。
+#    例：在 plan 的该 figure 中添加
+#      "generated_svg": "/app/work/generated/series_c.svg"
+#    或 "generated_image": "/app/work/generated/series_c.png"
+#    pending 的 image 图在生成/回填前不能计为完成，也不要提前 verify 后就结束。
+
+# 6) 复核样式一致性、内容保持、素材、契约与 PNG
 python3 "$SKILL_DIR/scripts/series_forge.py" verify \
   --case /input/case.json --result /app/output/result.json
 ```
 
-`apply` 不传 `--plan` 时会根据发现的输入自动生成只包含 `restyle` 的计划；此时仍建议先用
-`draft-plan` 审阅，尤其是需要新增/替换图的案例。
+`apply` 不传 `--plan` 时会自动发现输入并生成计划（包含所需的 image 占位）；仍建议先用
+`draft-plan` 审阅，尤其是需要新增/替换图的案例。`image_model_requests.json` 里的请求不是建议
+清单，而是尚未完成的交付项：调用图像工具、核对、回填并重跑后状态才可能变为 `completed`。
 
 ## 必须遵守的顺序
 
@@ -88,16 +103,21 @@ python3 "$SKILL_DIR/scripts/series_forge.py" verify \
 | --- | --- | --- | --- |
 | `restyle` | 保留原有内容和布局，统一风格；可配合素材替换 | `input` 原始 SVG | 新 SVG + PNG |
 | `compose` | 从给定素材/对象编排一张新增图 | `objects`、`edges`、`layout` | 可编辑 SVG + PNG |
-| `external` | 接收生图模型或外部工具产出的 SVG，再统一复核/样式化 | `source_svg`（或 `source_png` 仅作预览） | 被纳入系列校验的图 |
-| `image` | 需要生图模型新绘制的图（占位；调用后改为 `external` 并重跑） | `prompt` / 内容规格 | 由生图模型生成后回填 |
+| `external` | 接收生图模型或外部工具产出的 SVG/PNG，再统一复核/样式化 | `source_svg`（或 `source_png`，可用 `generated_svg`/`generated_image` 别名） | 被纳入系列校验的图 |
+| `image` | 必需但输入中不存在、需要生图模型新绘制的图；首次 apply 会生成请求，工具产出后回填 `generated_svg`/`generated_image` 并重跑 | `prompt` / 内容规格 / `references` | 生图请求 → 生成后回填的图 |
 
 已有 SVG 的默认路径是 `restyle`。新图若能用给定素材和节点关系表达，优先 `compose`，这样标签、数量、
 素材身份和可编辑性最可控；只有真正需要新绘制的科学插画、纹理或无法由现有素材组合出来的对象时，才调用
 生图模型。调用协议见 [`references/image_model.md`](references/image_model.md)。
 
+`draft-plan` 会把 `output_contract.required_files` 中缺失的 `series_*` 图片识别为新图，并自动加入
+`mode: "image"` 占位（`auto_planned: true`，同时写入 `plan.notes`）。不要静默删掉这些占位：能由给定素材
+组成就改成 `compose`，确实需要新绘制就保留 `image` 并按请求文件完成生成。`inspect` 的
+`new_figure_hints` 也会列出这些必需新图。
+
 ### 素材替换
 
-图格式默认采用 `use_assets: "matching"`：如果 `assets_map` 的键与图中对象 id/class/data-object 匹配，
+图条目默认采用 `use_assets: "matching"`：如果 `assets_map` 的键与图中对象 id/class/data-object 匹配，
 该对象会被对应素材 SVG 替换，标签、箭头和对象位置保持不变。你应检查任务是否真的要求替换：
 
 - 只想保留原对象：设 `use_assets: false`；
@@ -107,7 +127,13 @@ python3 "$SKILL_DIR/scripts/series_forge.py" verify \
 - 需要新增图：优先用 `compose`，不要把新图硬塞进 `restyle`。
 
 没有稳定对象 id 或对象是复杂路径时，素材替换会跳过并记录 `bbox_unavailable`；此时改用 `compose`
-或用图像工具/手工矢量重建，并在 `result.json` 标注。细节见 [`references/assets_terms.md`](references/assets_terms.md)。
+或用图像工具/手工矢量重建，并在 `result.json` 标注。对象组没有 id/class 时，脚本会尝试用组内标签
+（如 "Sample Tube" ↔ `sample_tube`）回退定位并赋予稳定 id；匹配方式记录在 `asset_replacements[].match`。
+
+`assets_map.json` 的值和 SVG 素材可以与 `series_*.svg` 放在同一目录（官方输入即可能如此）；发现逻辑
+会按 `series_*` 命名、`assets_map` 引用和目录关系区分系列与素材，不会把 `sample_tube.svg` 之类误当成
+另一张系列图。嵌套的按图/按素材映射、列表条目和 `.svg/.png` 引用也会被解析。素材目录/映射命名与系列
+同名时，务必检查 `case_profile.json.series_detection` 与 `inspect` 输出的 `series`/`assets`。
 
 ### 新增图（compose）示意
 
@@ -158,10 +184,20 @@ python3 "$SKILL_DIR/scripts/series_forge.py" verify \
 Agent 应在 plan 中显式写出 `style_overrides`，并用 `verify` 的结果确认。详见
 [`references/style_lock.md`](references/style_lock.md)。
 
+SVG 内的 `<style>` 规则也参与有效样式计算：支持标签/`.class`/`#id`/属性选择器、后代与直接子代
+作用域、CSS `:root` 变量、`var(--x, fallback)` 继承/回退，以及命名颜色与 `rgb()`/`hsl()`；
+`restyle` 会把目标样式写入内联样式/属性，避免旧 CSS 类覆盖。复杂伪类/兄弟选择器不是完整浏览器
+CSS 引擎，必要时通过 `style_overrides` 或显式颜色处理。对象组没有 id/class 时，素材替换可按组内
+标签回退定位并赋予稳定 id（`asset_replacements[].match = "label_ancestor"`），以便后续对象样式统一。
+
 ## 生图模型的使用边界（必须了解）
 
 - **优先使用已有素材和矢量编辑**：能由给定素材、现有 SVG、术语映射、排版规则完成的内容，不要交给
   扩散模型，以免丢失标签、对象数量和科学关系。
+- **需要新图时走 `image_model_requests.json` 闭环**：`draft-plan` 会为输入中不存在、但
+  `output_contract.required_files` 要求的 `series_*` 图加 `mode: "image"` 占位；`apply` 会为这些
+  图生成 `image_model_requests.json` 并保持 `partial`。这不是最终交付：要按请求文件调用工具，
+  把结果写成 `generated_svg`（优先）或 `generated_image`，再重跑 `apply`。
 - **需要新绘制时调用运行时暴露的图像生成/编辑工具**（不要假设工具名；按实际工具 schema 发现，例如
   `generate_image` / `image_generation` / `image_edit` 等）。先读取 `style_sheet.svg`、
   已统一的 `figures/*.svg`、`style_prompt.txt` 和 `asset_map.json`，再构造 prompt。
@@ -179,17 +215,23 @@ Agent 应在 plan 中显式写出 `style_overrides`，并用 `verify` 的结果�
 
 完成 `apply` 后必须：
 
-1. **看图**：打开/预览每张输出 PNG，核对标签、对象数量、左右/上下方向、箭头方向、间距、裁切、重叠、
+1. **先处理 image 占位**：如果 `draft-plan` 加过 `mode=image` 占位，或 `apply` 输出
+   `status=partial` + `image_model_requests.json`，先按请求文件生成并用 `generated_svg` /
+   `generated_image` 回填，再重跑 `apply`；不要将这个中间态提交为完成。若任务其实能用给定素材
+   `compose`，就把占位改为 `compose`，不要为已有素材凭空调用生图模型。
+2. **看图**：打开/预览每张输出 PNG，核对标签、对象数量、左右/上下方向、箭头方向、间距、裁切、重叠、
    素材是否确实是案例给定素材、是否出现额外文字/对象；脚本只能算颜色/字体/结构，不能代替视觉检查。
    可用 `read_image` 或运行时视觉工具。
-2. **跑 `verify`**：确认 `style_consistency`、`object_consistency`、内容保持、PNG、契约字段/文件通过；
+3. **跑 `verify`**：确认 `style_consistency`、`object_consistency`、内容保持、PNG、契约字段/文件通过；
    任何未通过项都要修复或如实写入 `uncertainties` / `limitations`。
-3. **对齐 `output_contract`**：检查 `result.json` 是否含 `case_id` 与所有要求字段；要求文件是否都存在。
-   若要求不同的文件名/目录，修改 plan 的 `output_svg` / `output_png` 重新运行；脚本也会尝试按 basename
-   补齐并记录 `contract_gaps`。
-4. **保留复用配置**：`style_config.json`、`asset_map.json`、`terms_applied.json`、`figure_manifest.json`
-   必须随输出保留；后续新增/替换图继续使用它们，不要重新定义风格。
-5. **诚实交付**：`status` 只能是 `completed` / `partial` / `failed`；不要把未验证、缺失或不完整的交付标成完成。
+4. **对齐 `output_contract`**：检查 `result.json` 是否含 `case_id` 与所有要求字段；要求文件是否都存在。
+   若要求不同的文件名/目录，修改 plan 的 `output_svg` / `output_png` 重新运行；脚本会把常见别名
+   （如 `assets_map.json` ↔ `asset_map.json`、`style.json` ↔ `style_config.json`、`manifest.json` ↔
+   `figure_manifest.json`）补齐到合同路径，按图 id 补齐图片名，并记录仍存在的 `contract_gaps`。
+5. **保留复用配置**：`style_config.json`、`asset_map.json`、`terms_applied.json`、`figure_manifest.json`
+   必须随输出保留；后续新增/替换图继续使用它们，不要重新定义风格。`image_model_requests.json` 只表示
+   尚未完成的请求；完成后应消失（或不再列出 pending 图）。
+6. **诚实交付**：`status` 只能是 `completed` / `partial` / `failed`；不要把未验证、缺失或不完整的交付标成完成。
    文件、字段、验证结果和限制以 `result.json` + `verification.json` + `report.md` 为准。
 
 详细交付与复用规则见 [`references/verification_and_delivery.md`](references/verification_and_delivery.md)。
@@ -202,11 +244,22 @@ Agent 应在 plan 中显式写出 `style_overrides`，并用 `verify` 的结果�
   若仍失败，使用运行时截图/浏览器/图像工具把输出 SVG 转成 PNG，同时保留 SVG；`result.json` 会记录
   `png_preview` 限制。
 - **`style.json` 字段不认识**：保留 raw style，手工写 `style_overrides`；不要静默忽略目标风格。
-- **对象 id 缺失/素材无法匹配**：不要猜素材；用 `compose` 或显式 `replace_assets` 映射，或调用生图模型，
-  并在结果中记录未匹配素材。
+- **对象 id 缺失/素材无法匹配**：不要猜素材；检查 `asset_replacements[].match` 是否出现
+  `label_ancestor`。仍无法匹配时用 `compose` 或显式 `replace_assets` 映射，或调用生图模型，并在结果中
+  记录未匹配素材；不要用系列素材文件冒充未知对象。
+- **素材被误当成系列图/系列图漏掉**：检查 `case_profile.json.series_detection` 和 `inspect` 输出；
+  官方输入可能把 `sample_tube.svg` 等素材与 `series_*.svg` 放在同一目录。脚本优先按 `series_*`
+  命名并用 `assets_map` 排除素材；若自定义命名不适用，在 plan 中手动指定 `figures`，不要直接删素材。
+- **`status=partial` 且出现 `image_model_requests.json`**：这是等待生图模型的中间态。按请求文件与
+  `references` 调用工具，把 `generated_svg`/`generated_image` 写回 plan 对应 figure，重跑 `apply`；
+  若没有生图工具，保留 pending 并如实记录，不要把它算作完成。
 - **生图结果文字错/数量错**：优先用矢量层修正标签与结构；无法修复则重试或降级，不要提交错误标签。
+- **PNG 包装不是可编辑矢量**：`apply` 会将 `generated_image`/`source_png` 包成 self-contained SVG（内嵌
+  data URI，不再引用本机 `file://`），但仍标为 `partial`。需要可编辑交付时请改用 `generated_svg`
+  或重建矢量对象/标签。
 - **输出契约要求特殊字段**：读取 `output_contract`，在 plan 的 `contract_map` 中把字段映射到结果路径，
-  或修改脚本生成的 `result.json` 前先运行 `verify`；不要删掉案例要求字段。
+  或修改脚本生成的 `result.json` 前先运行 `verify`；不要删掉案例要求字段。脚本也提供常见字段别名
+  （`style_lock`、`styles`、`assets_map`、`asset_mapping`、`figure_files`、`image_files` 等）。
 
 ## 包内文件
 

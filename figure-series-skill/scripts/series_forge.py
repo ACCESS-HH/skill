@@ -20,6 +20,7 @@ local converters are optional PNG renderers.
 from __future__ import annotations
 
 import argparse
+import colorsys
 import copy
 import csv
 import hashlib
@@ -41,7 +42,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 HERE = Path(__file__).resolve().parent
 SKILL_ROOT = HERE.parent
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 PLAN_SCHEMA = "figure-series-plan/1"
 SVG_NS = "http://www.w3.org/2000/svg"
 XLINK_NS = "http://www.w3.org/1999/xlink"
@@ -234,6 +235,19 @@ def normalize_color(value: Any) -> str | None:
     if m:
         vals = [max(0, min(255, int(round(float(m.group(i)))))) for i in (1, 2, 3)]
         return "#" + "".join(f"{v:02x}" for v in vals)
+    m = re.fullmatch(
+        r"hsla?\(\s*(-?[0-9.]+)(?:deg|rad|turn)?\s*[, ]\s*([0-9.]+)%\s*[, ]\s*([0-9.]+)%"
+        r"(?:\s*[,/]\s*[0-9.]+%?)?\s*\)", low)
+    if m:
+        h = float(m.group(1))
+        s = max(0.0, min(100.0, float(m.group(2)))) / 100.0
+        l = max(0.0, min(100.0, float(m.group(3)))) / 100.0
+        if "turn" in low:
+            h *= 360.0
+        elif "rad" in low:
+            h = math.degrees(h)
+        r, g, b = colorsys.hls_to_rgb((h % 360.0) / 360.0, l, s)
+        return "#" + "".join(f"{max(0, min(255, int(round(c * 255)))):02x}" for c in (r, g, b))
     if low in CSS_COLORS:
         return CSS_COLORS[low]
     return None
@@ -352,6 +366,229 @@ def _selector_matches(el: ET.Element, parsed: tuple[str | None, str | None, set[
     return True
 
 
+def _split_selector_list(sel: str) -> list[str]:
+    """Split a CSS selector list at top-level commas."""
+    out: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    quote: str | None = None
+    for ch in sel:
+        if quote:
+            buf.append(ch)
+            if ch == quote:
+                quote = None
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            buf.append(ch)
+        elif ch in "([":
+            depth += 1
+            buf.append(ch)
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+        elif ch == "," and depth == 0:
+            out.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+    if buf:
+        out.append("".join(buf).strip())
+    return [x for x in out if x]
+
+
+def _split_selector_chain(sel: str) -> tuple[list[str], list[str]] | None:
+    """Split one complex selector into compound selectors and combinators.
+
+    Supports descendant (space) and child (>) combinators.  Selectors using
+    sibling combinators are left to the simple/general fallback and skipped by
+    the path matcher (rather than being applied to the wrong element).
+    """
+    compounds: list[str] = []
+    combinators: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    quote: str | None = None
+    pending_space = False
+
+    def flush_compound() -> None:
+        nonlocal buf
+        part = "".join(buf).strip()
+        if part:
+            compounds.append(part)
+        buf = []
+
+    for ch in sel:
+        if quote:
+            buf.append(ch)
+            if ch == quote:
+                quote = None
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            buf.append(ch)
+            continue
+        if ch in "([":
+            depth += 1
+            buf.append(ch)
+            continue
+        if ch in ")]":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+            continue
+        if depth == 0 and ch in ">+~":
+            flush_compound()
+            if ch in "+~":
+                return None
+            if combinators and len(combinators) >= len(compounds):
+                combinators[-1] = ch
+            elif compounds:
+                combinators.append(ch)
+            pending_space = False
+            continue
+        if depth == 0 and ch.isspace():
+            if buf:
+                flush_compound()
+                pending_space = True
+            continue
+        if pending_space and compounds and len(combinators) < len(compounds):
+            combinators.append(" ")
+        pending_space = False
+        buf.append(ch)
+    flush_compound()
+    if len(combinators) >= len(compounds):
+        combinators = combinators[:max(0, len(compounds) - 1)]
+    if len(combinators) != max(0, len(compounds) - 1):
+        return None
+    return compounds, combinators
+
+
+def _parse_compound_selector(part: str) -> dict[str, Any] | None:
+    raw = part.strip()
+    if not raw:
+        return None
+    # Preserve whether this is a root-like selector for custom-property lookup.
+    is_root = ":root" in raw
+    raw = re.sub(r"::?[A-Za-z-]+(?:\([^)]*\))?", "", raw)
+    attrs: list[tuple[str, str | None, str | None]] = []
+    def take_attr(m: re.Match[str]) -> str:
+        body = m.group(1).strip()
+        am = re.fullmatch(r"([A-Za-z_][\w:.-]*)\s*([~|^$*]?=)?\s*(?:(?:'([^']*)'|\"([^\"]*)\"|([^\s\]]+)))?", body)
+        if am:
+            name = am.group(1)
+            op = am.group(2) or None
+            val = am.group(3) if am.group(3) is not None else (am.group(4) if am.group(4) is not None else am.group(5))
+            attrs.append((name, op, val))
+        return ""
+    raw = re.sub(r"\[([^\]]*)\]", take_attr, raw)
+    raw = re.sub(r"\[[^\]]*\]", "", raw)
+    tag = None
+    m = re.match(r"^(\*|[A-Za-z_][\w:-]*)", raw)
+    if m:
+        tag = m.group(1).lower()
+        raw = raw[m.end():]
+    ids = re.findall(r"#([A-Za-z_][\w-]*)", raw)
+    classes = set(re.findall(r"\.([A-Za-z_][\w-]*)", raw))
+    raw = re.sub(r"[#.][A-Za-z_][\w-]*", "", raw)
+    remaining = raw.strip()
+    # Unknown syntax (e.g. :not() content or namespace constructs) is ignored;
+    # this is a display-consistency tool, not a browser CSS engine.
+    if not tag and not ids and not classes and not attrs:
+        return None
+    return {"tag": tag, "ids": ids, "classes": classes, "attrs": attrs, "is_root": is_root}
+
+
+def _attr_matches(el: ET.Element, name: str, op: str | None, val: str | None) -> bool:
+    actual = el.get(name)
+    if actual is None:
+        return False
+    if op is None:
+        return True
+    if val is None:
+        return True
+    if op == "=":
+        return actual == val
+    if op == "~=":
+        return val in actual.split()
+    if op == "^=":
+        return actual.startswith(val)
+    if op == "$=":
+        return actual.endswith(val)
+    if op == "*=":
+        return val in actual
+    if op == "|=":
+        return actual == val or actual.startswith(val + "-")
+    return False
+
+
+def _compound_matches(el: ET.Element, comp: Mapping[str, Any]) -> bool:
+    tag = comp.get("tag")
+    if tag and tag != "*" and _local(el.tag).lower() != tag:
+        return False
+    for ident in comp.get("ids") or []:
+        if el.get("id") != ident:
+            return False
+    have = set(_class_tokens(el))
+    if not set(comp.get("classes") or []).issubset(have):
+        return False
+    for name, op, val in comp.get("attrs") or []:
+        if not _attr_matches(el, name, op, val):
+            return False
+    return True
+
+
+def _selector_path_matches(compounds: Sequence[Mapping[str, Any]], combinators: Sequence[str],
+                           el: ET.Element, ancestors: Sequence[ET.Element]) -> bool:
+    chain = list(ancestors) + [el]
+    if not compounds:
+        return False
+
+    def rec(ci: int, pos: int) -> bool:
+        if not _compound_matches(chain[pos], compounds[ci]):
+            return False
+        if ci == 0:
+            return True
+        comb = combinators[ci - 1] if ci - 1 < len(combinators) else " "
+        if comb == ">":
+            return pos > 0 and rec(ci - 1, pos - 1)
+        # descendant combinator
+        for k in range(pos - 1, -1, -1):
+            if rec(ci - 1, k):
+                return True
+        return False
+
+    return rec(len(compounds) - 1, len(chain) - 1)
+
+
+def _parse_css_selector_list(sel: str) -> list[tuple[list[dict[str, Any]], list[str]]]:
+    out: list[tuple[list[dict[str, Any]], list[str]]] = []
+    for one in _split_selector_list(sel):
+        split = _split_selector_chain(one)
+        if split is None:
+            continue
+        raw_parts, combs = split
+        comps = [_parse_compound_selector(p) for p in raw_parts]
+        if any(c is None for c in comps):
+            continue
+        out.append(([c for c in comps if c is not None], combs))
+    return out
+
+
+def _resolve_css_var_value(value: Any, variables: Mapping[str, str], depth: int = 0) -> str:
+    if not isinstance(value, str) or "var(" not in value or depth > 12:
+        return str(value) if not isinstance(value, str) else value
+    pat = re.compile(r"var\(\s*(--[A-Za-z0-9_-]+)\s*(?:,\s*([^()]*))?\)")
+
+    def repl(m: re.Match[str]) -> str:
+        name = m.group(1)
+        if name in variables:
+            return _resolve_css_var_value(str(variables[name]), variables, depth + 1)
+        fallback = m.group(2)
+        return fallback.strip() if fallback is not None else m.group(0)
+
+    return pat.sub(repl, value)
+
+
 def _canvas_info(root: ET.Element) -> dict[str, Any]:
     vb = root.get("viewBox") or root.get("viewbox")
     view_box = None
@@ -397,21 +634,43 @@ def analyze_svg(path: Path, include_records: bool = False) -> dict[str, Any]:
         return {"path": str(path), "error": f"{type(exc).__name__}: {exc}", "canvas": {"width": 1200, "height": 800, "viewBox": None}}
     canvas = _canvas_info(root)
     rules = _parse_css_rules(root)
-    parsed_rules = [(parsed, decls, spec, order) for sel, decls, spec, order in rules for parsed in [_simple_selector(sel)] if parsed]
+    parsed_rules: list[tuple[list[dict[str, Any]], list[str], dict[str, str], int, int]] = []
+    root_vars: dict[str, str] = {}
+    for sel, decls, spec, order in rules:
+        if ":root" in sel:
+            for k, v in decls.items():
+                if k.startswith("--"):
+                    root_vars[k] = v
+            continue
+        for comps, combs in _parse_css_selector_list(sel):
+            parsed_rules.append((comps, combs, decls, spec, order))
     records: list[dict[str, Any]] = []
 
     def walk(el: ET.Element, parent_style: Mapping[str, str], parent_keys: list[str], depth: int,
-             ancestor_tags: list[str]) -> None:
+             ancestor_tags: list[str], ancestors: list[ET.Element], parent_vars: Mapping[str, str]) -> None:
         local: dict[str, str] = {}
         for attr in PRESENTATION_ATTRS:
             val = el.get(attr)
             if val is not None:
                 local[attr.lower()] = val
-        for parsed, decls, _spec, _order in parsed_rules:
-            if _selector_matches(el, parsed):
-                local.update(decls)
+        local_vars = dict(parent_vars)
+        for comps, combs, decls, _spec, _order in parsed_rules:
+            if _selector_path_matches(comps, combs, el, ancestors):
+                for k, v in decls.items():
+                    if k.startswith("--"):
+                        local_vars[k] = v
+                    else:
+                        local[k] = v
         if el.get("style"):
-            local.update(_decls(el.get("style")))
+            for k, v in _decls(el.get("style")).items():
+                if k.startswith("--"):
+                    local_vars[k] = v
+                else:
+                    local[k] = v
+        # Resolve CSS var() references using inherited and element-owned custom
+        # properties before inheritance/colour normalization.
+        if any("var(" in str(v) for v in local.values()):
+            local = {k: _resolve_css_var_value(v, local_vars) for k, v in local.items()}
         # Parent style is used for inheritance; only fill/stroke/font/visibility
         # and related properties are inherited by SVG.
         style = dict(parent_style)
@@ -429,12 +688,13 @@ def analyze_svg(path: Path, include_records: bool = False) -> dict[str, Any]:
             "object_keys": list(dict.fromkeys(keys)), "depth": depth,
             "own_keys": _own_keys(el), "is_background": False,
             "ancestor_tags": list(ancestor_tags),
+            "ancestors": list(ancestors),
         }
         records.append(rec)
         for child in list(el):
-            walk(child, style, keys, depth + 1, ancestor_tags + [_local(el.tag)])
+            walk(child, style, keys, depth + 1, ancestor_tags + [_local(el.tag)], ancestors + [el], local_vars)
 
-    walk(root, DEFAULT_STYLE, [], 0, [])
+    walk(root, DEFAULT_STYLE, [], 0, [], [], root_vars)
     canvas_w = canvas["width"]; canvas_h = canvas["height"]
 
     def _rect_geom(el: ET.Element) -> tuple[float | None, float | None, float | None, float | None]:
@@ -663,6 +923,97 @@ def _read_terms(path: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
     return rows, mapping
 
 
+_ASSET_IMAGE_SUFFIXES = {".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"}
+
+
+def _looks_like_image_ref(value: Any) -> bool:
+    """True for an existing-looking image path or filename (used for asset discovery)."""
+    if not isinstance(value, str):
+        return False
+    s = value.strip()
+    if not s or s.startswith(("data:", "http://", "https://", "#")):
+        return False
+    return Path(s).suffix.lower() in _ASSET_IMAGE_SUFFIXES
+
+
+def _asset_path_value(value: Any) -> str | None:
+    if isinstance(value, str):
+        return value.strip() or None
+    if isinstance(value, Mapping):
+        for key in ("path", "file", "asset", "svg", "image", "source", "filename", "src"):
+            v = value.get(key)
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+    return None
+
+
+def _collect_asset_entries(raw: Any) -> tuple[dict[str, str], list[str]]:
+    """Extract asset mappings from flexible ``assets_map.json`` shapes.
+
+    Returns:
+      entries: object/asset key -> asset filename/path/reference
+      refs:    every image-looking reference found in the document (used to
+               classify supporting SVGs even when a nonstandard entry layout
+               hides the object key)
+    """
+    entries: dict[str, str] = {}
+    refs: list[str] = []
+    skip_keys = {"name", "description", "notes", "version", "schema_version", "case_id",
+                 "figure", "series", "panel", "scope", "target_figure", "used_in"}
+
+    def add_ref(value: Any) -> None:
+        if isinstance(value, str) and value.strip():
+            refs.append(value.strip())
+
+    def walk(obj: Any, context: tuple[str, ...] = ()) -> None:
+        if isinstance(obj, Mapping):
+            av = _asset_path_value(obj)
+            object_key = obj.get("object") or obj.get("target") or obj.get("object_id") or obj.get("id")
+            if av and object_key:
+                entries.setdefault(_norm_key(object_key), av)
+                add_ref(av)
+                return
+            if av and context:
+                # Nested mapping whose key already names the object:
+                # {"sample_tube": {"path": "..."}} is handled by the parent
+                # loop; this branch catches deeper per-figure nesting.
+                entries.setdefault(_norm_key(context[-1]), av)
+                add_ref(av)
+                return
+            for k, v in obj.items():
+                skey = _norm_key(k)
+                if isinstance(v, str):
+                    if skey not in skip_keys:
+                        entries.setdefault(skey, v.strip())
+                    add_ref(v)
+                elif isinstance(v, Mapping):
+                    child_av = _asset_path_value(v)
+                    if child_av and not any(isinstance(x, (Mapping, list, tuple)) for x in v.values()):
+                        entries.setdefault(skey, child_av)
+                        add_ref(child_av)
+                    else:
+                        walk(v, context + (str(k),))
+                elif isinstance(v, (list, tuple)):
+                    walk(v, context + (str(k),))
+        elif isinstance(obj, (list, tuple)):
+            for item in obj:
+                if isinstance(item, Mapping):
+                    av = _asset_path_value(item)
+                    object_key = item.get("object") or item.get("target") or item.get("object_id") or item.get("id")
+                    if av and object_key:
+                        entries.setdefault(_norm_key(object_key), av)
+                        add_ref(av)
+                    else:
+                        walk(item, context)
+                elif isinstance(item, str):
+                    add_ref(item)
+
+    walk(raw)
+    # Keep refs unique in discovery order.
+    refs = list(dict.fromkeys(refs))
+    return entries, refs
+
+
 def discover(case_path: Path) -> dict[str, Any]:
     case_path = Path(case_path).resolve()
     case_dir = case_path.parent
@@ -703,46 +1054,79 @@ def discover(case_path: Path) -> dict[str, Any]:
     if terms_path is None:
         terms_path = next((p for p in files if "term" in p.name.lower() and p.suffix.lower() == ".csv"), None)
     terms_rows, terms_map = _read_terms(terms_path) if terms_path else ([], {})
-    # Assets map: strings or objects; values can be a filename, asset name, or path.
-    asset_map: dict[str, str] = {}
-    if isinstance(assets_raw, Mapping):
-        for k, v in assets_raw.items():
-            val = v
-            if isinstance(v, Mapping):
-                val = v.get("path") or v.get("file") or v.get("asset") or v.get("svg") or v.get("name")
-            if isinstance(val, str) and val.strip():
-                asset_map[_norm_key(k)] = val.strip()
-    elif isinstance(assets_raw, list):
-        for item in assets_raw:
-            if isinstance(item, Mapping):
-                key = item.get("object") or item.get("name") or item.get("id")
-                val = item.get("path") or item.get("file") or item.get("asset") or item.get("svg")
-                if key and val:
-                    asset_map[_norm_key(key)] = str(val)
+    # Assets map: accept flat maps, lists of entries, and nested per-figure maps.
+    asset_map, asset_entry_refs = _collect_asset_entries(assets_raw) if assets_raw is not None else ({}, [])
     # Resolve asset files relative to assets-map directory then case dir.
     asset_paths: dict[str, Path | None] = {}
+    asset_base_dirs = [assets_map_path.parent if assets_map_path else case_dir, case_dir]
+    asset_file_candidates: set[Path] = set()
     for k, v in asset_map.items():
-        base_dirs = [assets_map_path.parent if assets_map_path else case_dir, case_dir]
-        p = _resolve(v, base_dirs)
+        p = _resolve(v, asset_base_dirs)
         if p is not None and not p.exists():
             # Match by basename/stem among files.
             stem = Path(v).stem.lower()
-            match = next((f for f in files if f.stem.lower() == stem and f.suffix.lower() in {".svg", ".png", ".jpg", ".jpeg", ".webp"}), None)
+            match = next((f for f in files if f.stem.lower() == stem and f.suffix.lower() in _ASSET_IMAGE_SUFFIXES), None)
             if match is not None:
                 p = match.resolve()
-        asset_paths[k] = p
+        if p is not None and p.exists() and p.suffix.lower() in _ASSET_IMAGE_SUFFIXES:
+            asset_paths[k] = p
+            asset_file_candidates.add(p.resolve())
+        else:
+            asset_paths[k] = None
+    # Every image reference in assets_map also contributes to asset classification,
+    # even when the document uses an unfamiliar entry shape.
+    for ref in asset_entry_refs:
+        p = _resolve(ref, asset_base_dirs)
+        if p is not None and not p.exists():
+            stem = Path(ref).stem.lower()
+            match = next((f for f in files if f.stem.lower() == stem and f.suffix.lower() in _ASSET_IMAGE_SUFFIXES), None)
+            if match is not None:
+                p = match.resolve()
+        if p is not None and p.exists() and p.suffix.lower() in _ASSET_IMAGE_SUFFIXES:
+            asset_file_candidates.add(p.resolve())
+    # Drop metadata-like/unresolved entries so they cannot masquerade as objects.
+    asset_map = {k: v for k, v in asset_map.items() if k in asset_paths and asset_paths[k] is not None}
     asset_files = sorted({p for p in asset_paths.values() if p is not None})
-    # Also discover SVGs under an assets directory or with an asset-ish name.
-    extra_assets = [p for p in files if p.suffix.lower() in {".svg", ".png", ".jpg", ".jpeg", ".webp"}
+    # Also discover images under an assets directory.
+    extra_assets = [p for p in files if p.suffix.lower() in _ASSET_IMAGE_SUFFIXES
                     and ("/assets/" in p.as_posix().lower() or p.parent.name.lower() == "assets")]
-    all_assets = sorted(set(asset_files + extra_assets))
+    all_assets = set(asset_files + extra_assets + sorted(asset_file_candidates))
     svg_files = [p for p in files if p.suffix.lower() == ".svg"]
-    # Series SVGs: names/paths that clearly denote series; exclude assets.
-    series_candidates = [p for p in svg_files if p not in set(all_assets) and
-                         ("/series/" in p.as_posix().lower() or p.parent.name.lower() == "series"
-                          or p.stem.lower().startswith("series") or "series" in p.stem.lower())]
-    if not series_candidates:
-        series_candidates = [p for p in svg_files if p not in set(all_assets)]
+    candidates = [p for p in svg_files if p.resolve() not in {a.resolve() for a in all_assets}]
+    # Series naming is the strongest signal.  Do NOT treat every SVG in a
+    # directory named "series" as a series member: official inputs can place
+    # object assets (sample_tube.svg etc.) beside the series files.
+    series_like = [p for p in candidates if "series" in p.stem.lower()]
+    series_method = "series_stems" if series_like else "input_candidates"
+    if series_like:
+        series_candidates = series_like
+        # If an assets_map exists, SVGs beside those series files that are not
+        # series-like are supporting object assets, not extra series figures.
+        if assets_map_path is not None:
+            series_parents = {p.parent for p in series_like}
+            for p in candidates:
+                if p not in series_like and p.parent in series_parents:
+                    all_assets.add(p.resolve())
+                    asset_file_candidates.add(p.resolve())
+                    if p not in asset_files:
+                        asset_files.append(p)
+        # Manifest entries are authoritative input names; include any SVG series
+        # named in the manifest that is not an asset, while keeping asset files
+        # out of the figure list.
+        series_members = set(series_like)
+        if isinstance(manifest, Mapping):
+            for rel in manifest.get("files") or []:
+                if isinstance(rel, str):
+                    p = _resolve(rel, [case_dir, manifest_path.parent if manifest_path else case_dir])
+                    if (p and p.exists() and p.suffix.lower() == ".svg"
+                            and p.resolve() not in {a.resolve() for a in all_assets}
+                            and p not in series_members
+                            and "series" in p.stem.lower()):
+                        series_members.add(p)
+        series_candidates = sorted(series_members)
+    else:
+        series_candidates = candidates
+        series_method = "manifest_or_all_svgs"
     series_paths = sorted(set(series_candidates))
     # Input manifest files can name the case inputs.
     manifest_series = []
@@ -750,12 +1134,19 @@ def discover(case_path: Path) -> dict[str, Any]:
         for rel in manifest.get("files") or []:
             if isinstance(rel, str):
                 p = _resolve(rel, [case_dir, manifest_path.parent if manifest_path else case_dir])
-                if p and p.exists() and p.suffix.lower() == ".svg" and p not in set(all_assets):
+                if p and p.exists() and p.suffix.lower() == ".svg" and p.resolve() not in {a.resolve() for a in all_assets}:
                     manifest_series.append(p)
     for p in manifest_series:
-        if p not in series_paths:
+        if series_method != "series_stems" and p not in series_paths:
             series_paths.append(p)
     series_paths = sorted(set(series_paths), key=lambda p: p.as_posix())
+    excluded_svgs = sorted(p.as_posix() for p in svg_files if p.resolve() not in {s.resolve() for s in series_paths})
+    all_assets = sorted(all_assets)
+    series_detection = {
+        "method": series_method,
+        "asset_files": [p.as_posix() for p in all_assets],
+        "excluded_svgs": excluded_svgs,
+    }
     contract, contract_source = _find_contract(case_data)
     task_md = case_dir / "task.md"
     task_text = ""
@@ -786,6 +1177,7 @@ def discover(case_path: Path) -> dict[str, Any]:
         "terms_path": terms_path, "terms_rows": terms_rows, "terms_map": terms_map,
         "contract": contract, "contract_source": contract_source,
         "series_paths": series_paths, "task_text": task_text,
+        "series_detection": series_detection,
         "resources_text": resources_text,
     }
 
@@ -1537,18 +1929,38 @@ def replace_assets_with_payloads(input_svg: Path, replace_map: Mapping[str, str]
     root = analysis["root"]
     records = analysis["records"]
     parent_map = _element_depth_map(root)
+    records_by_element = {id(rec.get("element")): rec for rec in records}
     used: list[dict[str, Any]] = []
     handled: set[int] = set()
+    text_records = [rec for rec in records if rec.get("tag") in {"text", "tspan"}]
     for object_key, asset_value in replace_map.items():
         ok = _norm_key(object_key)
         targets: list[dict[str, Any]] = []
         for rec in records:
             if ok in (rec.get("own_keys") or []) and rec.get("tag") in {"g", "a", "switch"}:
                 targets.append(rec)
+        match_method = "id_or_class"
         if not targets:
             for rec in records:
                 if ok in (rec.get("own_keys") or []) and rec.get("tag") in _GRAPHIC_TAGS:
                     targets.append(rec)
+        if not targets:
+            # Fallback for object groups whose id/class/data-object were not
+            # exposed but whose label is visible: locate the nearest ancestor
+            # group of a label matching the asset key.
+            label_targets: list[dict[str, Any]] = []
+            for trec in text_records:
+                text = " ".join(trec.get("element").itertext()) if trec.get("element") is not None else ""
+                if _norm_key(text) != ok:
+                    continue
+                for anc in reversed(trec.get("ancestors") or []):
+                    arec = records_by_element.get(id(anc))
+                    if arec and arec.get("tag") in {"g", "a", "switch"}:
+                        label_targets.append(arec)
+                        break
+            if label_targets:
+                targets = label_targets
+                match_method = "label_ancestor"
         if not targets:
             continue
         asset_key, asset_path = _resolve_asset_key(asset_value, lookup, [work_dir, input_svg.parent])
@@ -1560,6 +1972,13 @@ def replace_assets_with_payloads(input_svg: Path, replace_map: Mapping[str, str]
             if id(el) in handled:
                 continue
             handled.add(id(el))
+            if match_method == "label_ancestor":
+                # Give the previously anonymous object group a stable reusable
+                # identity so style locks and later series figures can address it.
+                if not el.get("id"):
+                    el.set("id", ok)
+                if not el.get("data-object"):
+                    el.set("data-object", ok)
             if rec["tag"] in {"g", "a", "switch"}:
                 bbox = _graphic_bbox(el, include_target_transform=False)
             else:
@@ -1581,7 +2000,8 @@ def replace_assets_with_payloads(input_svg: Path, replace_map: Mapping[str, str]
                 wrapper.append(nested)
                 parent.remove(el)
                 parent.insert(idx, wrapper)
-            used.append({"object": object_key, "asset": asset_key, "status": "replaced", "path": str(asset_path)})
+            used.append({"object": object_key, "asset": asset_key, "status": "replaced", "path": str(asset_path),
+                         "match": match_method})
     tmp = work_dir / f"staged-{_slug(figure_id)}.svg"
     tmp.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -1787,6 +2207,185 @@ def _is_connector(rec: Mapping[str, Any]) -> bool:
     if tag in {"path", "polyline"} and style.get("fill", "black").lower() in {"none", "transparent"} and not rec.get("object_keys"):
         return True
     return False
+
+
+def _raster_pixel_size(path: Path) -> tuple[int, int] | None:
+    """Best-effort intrinsic size for PNG/JPEG without third-party packages."""
+    try:
+        data = Path(path).read_bytes()
+    except Exception:
+        return None
+    if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n":
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if len(data) >= 4 and data[:2] == b"\xff\xd8":
+        i = 2
+        n = len(data)
+        while i + 4 <= n:
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            i += 2
+            if marker in {0xD8, 0xD9}:
+                continue
+            if i + 2 > n:
+                break
+            seglen = int.from_bytes(data[i:i + 2], "big")
+            if seglen < 2:
+                break
+            if marker in {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}:
+                if i + 7 <= n:
+                    return int.from_bytes(data[i + 5:i + 7], "big"), int.from_bytes(data[i + 3:i + 5], "big")
+            i += seglen
+    return None
+
+
+def _write_embedded_raster_svg(raster_path: Path, out_svg: Path, width: int | float | None = None,
+                               height: int | float | None = None) -> None:
+    """Wrap a generated raster in a self-contained SVG (no local file:// reference)."""
+    import base64
+    suffix = raster_path.suffix.lower()
+    mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+            ".webp": "image/webp", ".gif": "image/gif"}.get(suffix, "image/png")
+    if width is None or height is None:
+        dims = _raster_pixel_size(raster_path)
+        if dims:
+            width, height = dims
+    w = float(width) if width else 1200.0
+    h = float(height) if height else 800.0
+    data = base64.b64encode(raster_path.read_bytes()).decode("ascii")
+    svg = (f'<svg xmlns="{SVG_NS}" width="{w:g}" height="{h:g}" viewBox="0 0 {w:g} {h:g}">'
+           f'<image href="data:{mime};base64,{data}" x="0" y="0" width="{w:g}" height="{h:g}" '
+           'preserveAspectRatio="xMidYMid meet"/></svg>\n')
+    _write_text(out_svg, svg)
+
+
+def _materialize_raster_figure(src: Path, out_svg: Path, out_png: Path, entry: dict[str, Any],
+                               source_kind: str = "external-raster") -> None:
+    """Copy a generated/external raster to PNG and write a self-contained SVG wrapper.
+
+    A raster wrapper is deliberately marked partial: it preserves the generated
+    image but is not an editable vector figure.  The caller/Agent should keep
+    vector labels or rebuild needed objects when the task requires editable SVG.
+    """
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, out_png)
+    _write_embedded_raster_svg(src, out_svg)
+    entry["source"] = source_kind
+    entry["status"] = "partial"
+    entry["warning"] = ("raster figure wrapped as a self-contained SVG; no editable scientific vector "
+                        "content and no vector labels were reconstructed")
+    entry["png_renderer"] = "copied generated raster"
+    entry["_skip_png_render"] = True
+
+
+def _image_request_for_figure(spec: Mapping[str, Any], prof: Mapping[str, Any], plan: Mapping[str, Any],
+                              lock: Mapping[str, Any], references: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Build one runtime image-generation request for an image/new figure."""
+    fig_id = str(spec.get("id") or "new_figure")
+    explicit = spec.get("image_prompt") or spec.get("prompt")
+    task_text = str(prof.get("task_text") or "").strip()
+    content_bits = []
+    for key in ("description", "content", "content_spec", "required_content", "caption", "title"):
+        val = spec.get(key)
+        if isinstance(val, str) and val.strip():
+            content_bits.append(val.strip())
+    objects = spec.get("objects") or spec.get("nodes") or spec.get("required_objects") or []
+    object_lines = []
+    if isinstance(objects, list):
+        for o in objects:
+            if isinstance(o, str):
+                object_lines.append(f"- {o}")
+            elif isinstance(o, Mapping):
+                label = o.get("label") or o.get("name") or o.get("id") or o.get("asset")
+                asset = o.get("asset") or o.get("asset_key")
+                count = o.get("count")
+                bit = f"- {label}" if label else "- object"
+                if asset:
+                    bit += f" (use provided asset: {asset})"
+                if count:
+                    bit += f" [quantity: {count}]"
+                object_lines.append(bit)
+    labels = spec.get("labels") or spec.get("texts") or []
+    if isinstance(labels, list):
+        label_lines = [str(l.get("text") if isinstance(l, Mapping) else l) for l in labels]
+    else:
+        label_lines = [str(labels)] if labels else []
+    style_bits = []
+    for key in ("palette", "background", "font_family", "font_size", "stroke_width",
+                "connector_width", "connector_color", "canvas"):
+        val = lock.get(key)
+        if val not in (None, "", [], {}):
+            style_bits.append(f"{key}: {json.dumps(val, ensure_ascii=False)}")
+    style_prompt = str(lock.get("image_model_prompt") or "").strip()
+    # Prefer explicit figure-level prompt; otherwise synthesize a precise brief
+    # from the case task, content fields, objects and the locked style.
+    prompt_parts = []
+    if explicit:
+        prompt_parts.append(str(explicit).strip())
+    else:
+        prompt_parts.append(f"Create the new scientific figure '{fig_id}' for this figure series.")
+        if content_bits:
+            prompt_parts.append("Requested content: " + " ".join(content_bits))
+    if task_text:
+        excerpt = task_text if len(task_text) <= 5000 else task_text[:5000] + "\n…(truncated; read task.md for the rest)"
+        prompt_parts.append("Case requirements / task context:\n" + excerpt)
+    if object_lines:
+        prompt_parts.append("Required objects (preserve quantity and identity):\n" + "\n".join(object_lines))
+    if label_lines:
+        prompt_parts.append("Required or preserved labels:\n" + "\n".join(f"- {x}" for x in label_lines if x))
+    if style_bits:
+        prompt_parts.append("Locked visual style (also see style_sheet.svg / style_prompt.txt):\n" + "\n".join(style_bits))
+    prompt_parts.append(
+        "Use the supplied reference files (style sheet, already-unified series figures and provided assets) as visual "
+        "references. Keep object drawing style, palette, typography, line widths and layout direction consistent with "
+        "the existing series. Reuse provided assets rather than inventing substitute artwork. Do not add unrelated "
+        "science content, extra titles, watermarks, or extra objects. Keep the requested canvas/aspect ratio. "
+        "Do not introduce text that conflicts with the required labels; where labels must be exact, leave clean "
+        "space or produce exact text so the Agent can verify and, if needed, overlay vector labels."
+    )
+    prompt = "\n\n".join(p for p in prompt_parts if p)
+    canvas = spec.get("canvas") or lock.get("canvas") or {}
+    if isinstance(canvas, Mapping):
+        canvas_out = {"width": canvas.get("width"), "height": canvas.get("height")}
+    elif isinstance(canvas, (list, tuple)) and len(canvas) >= 2:
+        canvas_out = {"width": canvas[0], "height": canvas[1]}
+    else:
+        canvas_out = {}
+    output_png = spec.get("output_png") or f"figures/{_slug(fig_id)}.png"
+    output_svg = spec.get("output_svg") or f"figures/{_slug(fig_id)}.svg"
+    return {
+        "figure_id": fig_id,
+        "mode": "image",
+        "status": "pending",
+        "prompt": prompt,
+        "title": spec.get("title"),
+        "content": " ".join(content_bits),
+        "objects": objects,
+        "labels": labels,
+        "canvas": canvas_out,
+        "seed": (spec.get("seed") if spec.get("seed") is not None
+                 else (plan.get("image_model") or {}).get("seed")
+                 if isinstance(plan.get("image_model"), Mapping) else None),
+        "references": list(references),
+        "expected_outputs": {"svg": output_svg, "png": output_png},
+        "generated_svg": f"/app/work/generated/{_slug(fig_id)}.svg",
+        "generated_image": f"/app/work/generated/{_slug(fig_id)}.png",
+        "next_action": (
+            "Call the runtime image generation/editing tool with the references; save the result. "
+            "Prefer an SVG or a clean pictorial result. Add generated_svg (or generated_image) to this figure in "
+            "the plan and rerun apply; then inspect and verify."
+        ),
+        "acceptance": [
+            "Same palette/font/line/object-drawing language as the existing series and style sheet",
+            "Specified objects, assets and quantities are visible and not replaced by invented artwork",
+            "Scientific content and layout direction remain consistent with the task",
+            "No unrelated labels, watermarks, extra objects or unrequested figures",
+            "Labels/text match task requirements and are not clipped or overlapped",
+        ],
+        "style_prompt": "style_prompt.txt",
+        "style_sheet": "style_sheet.svg",
+    }
 
 
 def _ref_object_styles(ref: Mapping[str, Any] | None, lock: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
@@ -2196,6 +2795,65 @@ def render_png(svg_path: Path, png_path: Path, width: int | None = None, height:
 # Plan and output
 # ---------------------------------------------------------------------------
 
+def _infer_missing_new_figures(prof: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Find output figures required by the contract/task but absent from inputs.
+
+    These are returned as image-mode placeholders so an Agent does not silently
+    omit a requested new figure.  The Agent must review them and either fill in
+    an image-generation request or replace them with a compose/restyle plan as
+    the task requires.
+    """
+    existing = {p.stem.lower() for p in prof.get("series_paths", [])}
+    task_text = str(prof.get("task_text") or "")
+    if not task_text:
+        case_data = prof.get("case_data")
+        task_text = str(case_data.get("task") or "") if isinstance(case_data, Mapping) else ""
+    required_files = _contract_files(prof.get("contract"))
+    image_suffixes = {".svg", ".png", ".jpg", ".jpeg", ".webp"}
+    required_by_stem: dict[str, dict[str, str]] = {}
+    for rel in required_files:
+        p = Path(rel)
+        if p.suffix.lower() not in image_suffixes:
+            continue
+        if p.stem.lower() in {"style_sheet", "style_sheet_preview", "style_prompt", "thumbnail",
+                              "preview", "contact_sheet", "montage"}:
+            continue
+        required_by_stem.setdefault(p.stem.lower(), {})[p.suffix.lower()] = rel
+    new_language = bool(re.search(
+        r"\b(?:add|new|additional|extra|another|create|extend|generate)\b|新增|添加|补充|待增补|待补|新图|新增图|创建|扩展",
+        task_text, re.I))
+    mentions = {m.lower() for m in re.findall(r"(?:series|figure|fig|panel)[ _-]?[A-Za-z0-9]+", task_text, re.I)}
+    norm_task = _norm_key(task_text)
+    candidates: dict[str, dict[str, str]] = dict(required_by_stem)
+    out: list[dict[str, Any]] = []
+    for stem, paths in sorted(candidates.items()):
+        if stem in existing:
+            continue
+        if not re.fullmatch(r"(?:series|figure|fig|panel)[_-]?[A-Za-z0-9]+", stem, re.I):
+            continue
+        # Skip alternate-output names such as series_a_final when series_a exists.
+        if any(stem.startswith(e + "_") or stem.endswith("_" + e) for e in existing):
+            continue
+        mentioned = any(_norm_key(m) == _norm_key(stem) for m in mentions) or _norm_key(stem) in norm_task
+        prefix = re.match(r"(series|figure|fig|panel)", stem, re.I)
+        # A required missing series_* image is authoritative evidence of a new
+        # output figure.  Other prefixes are added only when the task clearly
+        # asks for a new/named figure, avoiding renamed-alternate false hits.
+        if not prefix or (prefix.group(1).lower() != "series" and not (new_language or mentioned)):
+            continue
+        svg_path = paths.get(".svg") or f"figures/{stem}.svg"
+        png_path = paths.get(".png") or f"figures/{stem}.png"
+        out.append({
+            "id": stem,
+            "mode": "image",
+            "output_svg": svg_path,
+            "output_png": png_path,
+            "auto_planned": True,
+            "reason": "required output figure is not present among the input SVGs; review and generate it using the runtime image tool or replace this placeholder with a compose plan",
+        })
+    return out
+
+
 def _auto_plan(case_path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     prof = discover(case_path)
     figures = []
@@ -2217,6 +2875,16 @@ def _auto_plan(case_path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
             "use_assets": "matching" if assets_available else False,
         })
         ref_set = True
+    auto_new_figures = _infer_missing_new_figures(prof)
+    figures.extend(auto_new_figures)
+    notes = []
+    if auto_new_figures:
+        notes.append(
+            "Auto-added image-mode placeholder(s) for required output figure(s) not present among input SVGs: "
+            + ", ".join(f.get("id", "") for f in auto_new_figures)
+            + ". Fill their prompts/objects and use the runtime image tool, or replace them with compose plans if "
+              "the task can be composed from given assets. Do not omit them from the deliverable."
+        )
     style_obj = {"source": str(prof["style_path"]) if prof["style_path"] else None, "overrides": {}}
     plan = {
         "schema_version": PLAN_SCHEMA,
@@ -2229,6 +2897,7 @@ def _auto_plan(case_path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
         "reverse": False,
         "result_extra": {},
         "contract_map": {},
+        "notes": notes,
     }
     return plan, prof
 
@@ -2251,7 +2920,8 @@ def _profile_for_json(prof: Mapping[str, Any]) -> dict[str, Any]:
         return v
     keys = ["case_path", "case_id", "style_path", "style_raw", "assets_map_path", "asset_map",
             "asset_files", "terms_path", "terms_rows", "terms_map", "contract", "required_fields",
-            "required_files", "series_paths", "files", "task_text", "resources_text", "manifest"]
+            "required_files", "series_paths", "series_detection", "files", "task_text",
+            "resources_text", "manifest"]
     out = {k: conv(prof.get(k)) for k in keys}
     out["required_fields"] = _contract_fields(prof.get("contract"))
     out["required_files"] = _contract_files(prof.get("contract"))
@@ -2265,6 +2935,7 @@ def _profile_for_json(prof: Mapping[str, Any]) -> dict[str, Any]:
     for p in prof.get("asset_files", []):
         a = analyze_svg(p)
         out["asset_details"].append({"path": str(p), "canvas": a.get("canvas"), "texts": a.get("texts"), "objects": a.get("objects")})
+    out["new_figure_hints"] = _infer_missing_new_figures(prof)
     return out
 
 
@@ -2338,15 +3009,22 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
     object_styles = _ref_object_styles(ref_analysis, lock)
     # The reference object styles themselves should also use explicit styles.
     lock["object_styles"] = {k: v for k, v in object_styles.items()}
-    # Build asset relation in reusable form.
+    # Build asset relation in reusable form.  Accept flat maps, entry lists, and
+    # nested per-figure maps by using the same flexible extractor as discovery.
     asset_map_out: dict[str, Any] = {}
-    for k, v in (assets_raw if isinstance(assets_raw, Mapping) else {}).items():
+    asset_entries_raw, _asset_entry_refs = _collect_asset_entries(assets_raw) if assets_raw is not None else ({}, [])
+    for k, v in asset_entries_raw.items():
         val = v
         if isinstance(v, Mapping):
             val = v.get("path") or v.get("file") or v.get("asset") or v.get("svg") or v.get("name")
         asset_map_out[_norm_key(k)] = {"asset": val, "path": None, "exists": False, "used_in": []}
     for k, entry in list(asset_map_out.items()):
         p = _resolve(entry.get("asset"), [assets_map_path.parent if assets_map_path else case_path.parent, case_path.parent])
+        if not (p and Path(p).exists()):
+            # Fall back to a basename/stem match among discovered image assets.
+            stem = Path(str(entry.get("asset") or "")).stem.lower()
+            match = next((q for q in prof.get("asset_files", []) if q.stem.lower() == stem), None)
+            p = match.resolve() if match else p
         if p and Path(p).exists():
             entry["path"] = str(p); entry["exists"] = True
     if not asset_map_out:
@@ -2372,6 +3050,7 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
     failures: list[str] = []
     style_audit: dict[str, Any] = {}
     png_errors: list[str] = []
+    pending_image_specs: list[dict[str, Any]] = []
     for idx, f in enumerate(figures):
         fig_id = str(f.get("id") or f"figure_{idx+1}")
         mode = str(f.get("mode") or "restyle").lower()
@@ -2418,8 +3097,30 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
             elif isinstance(use_cfg, str) and use_cfg and use_cfg.lower() not in {"false", "none", "off"}:
                 replace_map.setdefault(_norm_key(use_cfg), use_cfg)
         try:
-            if mode == "external":
-                src_svg = f.get("source_svg") or f.get("input")
+            if mode in {"new", "image"}:
+                gen_svg = f.get("generated_svg") or f.get("source_svg")
+                gen_img = f.get("generated_image") or f.get("source_png") or f.get("image")
+                if gen_svg:
+                    src = _resolve(gen_svg, [case_path.parent, work_dir, out_dir])
+                    if src and Path(src).exists() and Path(src).suffix.lower() == ".svg":
+                        result = restyle_svg(Path(src), lock, terms_map, object_styles, out_svg, terms_usage=terms_usage)
+                        entry["changed"] = result["changed"]
+                        entry["source"] = "generated-svg"
+                        entry["status"] = "completed"
+                    else:
+                        entry["status"] = "failed"; entry["error"] = "generated SVG not found"
+                elif gen_img:
+                    p = _resolve(gen_img, [case_path.parent, work_dir, out_dir]) if gen_img else None
+                    if p and Path(p).exists() and Path(p).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+                        _materialize_raster_figure(Path(p), out_svg, out_png, entry, "generated-raster")
+                    else:
+                        entry["status"] = "failed"; entry["error"] = "generated image not found"
+                else:
+                    entry["status"] = "pending"
+                    entry["warning"] = "awaiting runtime image generation; see image_model_requests.json"
+                    pending_image_specs.append({"spec": dict(f), "figure_id": fig_id, "entry": entry})
+            elif mode == "external":
+                src_svg = f.get("source_svg") or f.get("generated_svg") or f.get("input")
                 if src_svg:
                     src = _resolve(src_svg, [case_path.parent, work_dir, out_dir])
                 else:
@@ -2431,16 +3132,10 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
                     entry["source"] = "external-svg"
                     entry["status"] = "completed"
                 else:
-                    png_src = f.get("source_png") or f.get("image") or f.get("input")
+                    png_src = f.get("source_png") or f.get("generated_image") or f.get("image") or f.get("input")
                     p = _resolve(png_src, [case_path.parent, work_dir, out_dir]) if png_src else None
                     if p and Path(p).exists() and Path(p).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
-                        out_png.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(p, out_png)
-                        # An image-only figure is not an editable SVG; create a
-                        # transparent note SVG for inspection but mark limitation.
-                        _write_text(out_svg, f'<svg xmlns="{SVG_NS}" width="1200" height="800" viewBox="0 0 1200 800"><image href="{_esc(Path(p).as_uri())}" x="0" y="0" width="1200" height="800" preserveAspectRatio="xMidYMid meet"/></svg>\n')
-                        entry["status"] = "partial"
-                        entry["warning"] = "external raster figure has no editable scientific content; treated as preview/limitation"
+                        _materialize_raster_figure(Path(p), out_svg, out_png, entry, "external-raster")
                     else:
                         entry["status"] = "failed"; entry["error"] = "external figure source not found"
             elif mode == "compose":
@@ -2461,9 +3156,6 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
                 result = restyle_svg(src_for_restyle, lock, terms_map, object_styles, out_svg, terms_usage=terms_usage)
                 entry["changed"] = result["changed"]
                 entry["status"] = "completed"
-            elif mode in {"new", "image"}:
-                entry["status"] = "pending"
-                entry["warning"] = "image-mode figure requires the runtime image tool; see references/image_model.md, then add the generated SVG to the plan with mode=external"
             else:
                 entry["status"] = "failed"; entry["error"] = "input SVG not found"
         except Exception as exc:
@@ -2511,8 +3203,8 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
                     }
             except Exception as exc:
                 entry["svg_analysis"] = {"error": str(exc)}
-        # PNG preview (unless explicitly disabled)
-        if out_svg.exists() and bool(f.get("output_png", True)):
+        # PNG preview (unless explicitly disabled or already copied from a raster)
+        if out_svg.exists() and bool(f.get("output_png", True)) and not entry.get("_skip_png_render"):
             ok, how = render_png(out_svg, out_png, f.get("png_width"), f.get("png_height"))
             entry["png_renderer"] = how if ok else None
             if not ok:
@@ -2548,11 +3240,97 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
             png_errors.append("style_sheet: " + how)
     except Exception as exc:
         png_errors.append("style_sheet: " + str(exc))
+    # Runtime image-generation requests for figures that still need visual content.
+    image_model_requests_rel = None
+    image_model_requests_data = None
+    if pending_image_specs:
+        refs: list[dict[str, Any]] = []
+        seen_refs: set[tuple[str, str]] = set()
+
+        def add_ref(role: str, path: Any, extra: Mapping[str, Any] | None = None) -> None:
+            if not path:
+                return
+            p = Path(path)
+            if not p.exists():
+                return
+            item = {"role": role, "path": str(p)}
+            try:
+                if p.resolve().is_relative_to(out_dir.resolve()):
+                    item["relative"] = p.resolve().relative_to(out_dir.resolve()).as_posix()
+            except Exception:
+                pass
+            if extra:
+                for k, v in extra.items():
+                    if v is not None:
+                        item[str(k)] = v
+            key = (str(item.get("role")), str(item.get("path")))
+            if key not in seen_refs:
+                seen_refs.add(key)
+                refs.append(item)
+
+        add_ref("style_sheet", style_sheet_svg)
+        add_ref("style_sheet_preview", out_dir / "style_sheet.png")
+        add_ref("style_prompt", out_dir / "style_prompt.txt")
+        for e in figure_out:
+            if e.get("status") in {"completed", "partial"}:
+                for kind in ("png", "svg"):
+                    rel = e.get(kind)
+                    if rel:
+                        add_ref("completed_series_figure", out_dir / rel, {"figure_id": e.get("id")})
+        for sp in prof.get("series_paths", []):
+            add_ref("source_series_reference", sp)
+        for ap in prof.get("asset_files", []):
+            add_ref("provided_asset", ap)
+        request_items: list[dict[str, Any]] = []
+        for pending in pending_image_specs:
+            spec_for_request = dict(pending.get("spec") or {})
+            spec_for_request.setdefault("id", pending.get("figure_id"))
+            ent = pending.get("entry") or {}
+            spec_for_request.setdefault("output_svg", ent.get("svg"))
+            spec_for_request.setdefault("output_png", ent.get("png"))
+            figure_refs = list(refs)
+            for ref in (pending.get("spec") or {}).get("references") or []:
+                p = _resolve(ref, [case_path.parent, work_dir, out_dir])
+                if p and Path(p).exists():
+                    figure_refs.append({"role": "figure_reference", "path": str(Path(p))})
+            request = _image_request_for_figure(spec_for_request, prof, plan, lock, figure_refs)
+            request["reference_files"] = figure_refs
+            request_items.append(request)
+            if isinstance(ent, dict):
+                ent["image_request_file"] = "image_model_requests.json"
+        image_model_requests_data = {
+            "schema_version": "figure-series-image-requests/1",
+            "case_id": prof["case_id"],
+            "generated_at": _now(),
+            "status": "pending_image_generation",
+            "instructions": [
+                "These figures still need visual content from the runtime image-generation/image-editing tool.",
+                "Read task.md and the request prompt. Attach the listed reference files (style sheet, completed series figures, provided assets) as relevant.",
+                "Use provided assets as the object artwork where the task/asset_map specifies them; do not invent substitutes. Preserve specified object quantities, labels, scientific content and layout orientation.",
+                "Save model output under the work directory (suggested: generated/<figure_id>.png or .svg).",
+                "Update the figure in plan.json with generated_svg (preferred when editable vector is required) or generated_image, then rerun apply.",
+                "If output is raster, apply embeds it in a self-contained SVG and marks it partial; overlay/reconstruct any required editable labels/objects before claiming editable delivery.",
+                "Inspect the generated image for style consistency, object identity/count, labels, layout and absence of extra content. Do not mark it verified without checking.",
+            ],
+            "style_prompt": "style_prompt.txt",
+            "style_sheet": "style_sheet.svg",
+            "references": refs,
+            "requests": request_items,
+        }
+        _write_json(out_dir / "image_model_requests.json", image_model_requests_data)
+        image_model_requests_rel = "image_model_requests.json"
+    else:
+        stale_request = out_dir / "image_model_requests.json"
+        if stale_request.exists():
+            try:
+                stale_request.unlink()
+            except Exception:
+                pass
     # Final result.
-    figure_entries = [{k: v for k, v in e.items() if k not in {"svg_analysis"}} for e in figure_out]
-    status = "completed" if all(e.get("status") == "completed" for e in figure_entries) else ("partial" if any(e.get("status") in {"completed", "partial"} for e in figure_entries) else "failed")
+    figure_entries = [{k: v for k, v in e.items() if k not in {"svg_analysis", "_skip_png_render"}} for e in figure_out]
+    status = "completed" if all(e.get("status") == "completed" for e in figure_entries) else ("partial" if any(e.get("status") in {"completed", "partial", "pending"} for e in figure_entries) else "failed")
     if failures:
-        status = "partial" if any(e.get("status") in {"completed", "partial"} for e in figure_entries) else "failed"
+        status = "partial" if any(e.get("status") in {"completed", "partial", "pending"} for e in figure_entries) else "failed"
     all_out_files = []
     for p in sorted(out_dir.rglob("*")):
         if p.is_file():
@@ -2567,25 +3345,37 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
             "figures_total": len(figures), "figures_completed": sum(1 for e in figure_entries if e.get("status") == "completed"),
             "figures_partial": sum(1 for e in figure_entries if e.get("status") == "partial"),
             "figures_failed": sum(1 for e in figure_entries if e.get("status") == "failed"),
+            "figures_pending": sum(1 for e in figure_entries if e.get("status") == "pending"),
+            "image_model_requests": len(pending_image_specs),
             "style_consistency_passed": bool(style_audit.get("passed")) if style_audit else False,
             "png_failures": len(png_errors),
         },
         "figures": figure_entries,
         "figure_files": [e.get("svg") for e in figure_entries if e.get("svg")],
+        "image_files": [e.get("png") for e in figure_entries if e.get("png")],
+        "images": [e.get("png") for e in figure_entries if e.get("png")],
         "svg_files": [e.get("svg") for e in figure_entries if e.get("svg")],
         "png_files": [e.get("png") for e in figure_entries if e.get("png")],
         "figure_paths": [e.get("svg") for e in figure_entries if e.get("svg")],
         "style": lock,
         "style_config": "style_config.json",
         "style_config_path": "style_config.json",
+        "style_config_file": "style_config.json",
         "style_config_data": lock,
         "style_lock": lock,
         "style_lock_path": "style_lock.json",
+        "styles": lock,
+        "style_spec": lock,
         "style_sheet": "style_sheet.svg",
         "style_sheet_png": "style_sheet.png" if (out_dir / "style_sheet.png").exists() else None,
         "asset_map": "asset_map.json",
         "asset_map_path": "asset_map.json",
+        "asset_map_file": "asset_map.json",
+        "assets_map": "asset_map.json",
+        "assets_map_path": "asset_map.json",
         "asset_map_data": {"assets": asset_map_out},
+        "assets_map_data": {"assets": asset_map_out},
+        "asset_mapping": {"assets": asset_map_out},
         "asset_usage": {
             "available": [k for k, e in asset_map_out.items() if e.get("exists")],
             "used": [k for k, e in asset_map_out.items() if e.get("used_in")],
@@ -2593,9 +3383,18 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
             "used_in": {k: e.get("used_in", []) for k, e in asset_map_out.items() if e.get("used_in")},
         },
         "terms": "terms_applied.json",
+        "terms_file": "terms_applied.json",
+        "terms_path": "terms_applied.json",
         "terms_applied": terms_payload,
         "figure_manifest": "figure_manifest.json",
-        "image_model": plan.get("image_model") or {},
+        "figure_manifest_path": "figure_manifest.json",
+        "image_model": {
+            **(dict(plan.get("image_model") or {}) if isinstance(plan.get("image_model"), Mapping) else {}),
+            **({"requests_file": image_model_requests_rel} if image_model_requests_rel else {}),
+            "pending_figures": [p.get("figure_id") for p in pending_image_specs],
+        },
+        "image_model_requests": image_model_requests_rel,
+        "image_model_requests_data": image_model_requests_data,
         "style_prompt": "style_prompt.txt",
         "outputs": all_out_files,
         "output_files": all_out_files,
@@ -2604,6 +3403,7 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
             "style_path": str(style_source) if style_source else None,
             "reference_figure": str(ref_input) if ref_input else None,
             "input_files": [str(p) for p in prof.get("files", [])],
+            "series_detection": prof.get("series_detection"),
         },
         "uncertainties": [], "limitations": [],
         "verification": {},
@@ -2628,6 +3428,16 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
     if png_errors:
         result["uncertainties"].extend({"code": "png_preview", "detail": f} for f in png_errors)
         result["limitations"].append("Some raster previews could not be rendered by the available local renderer; SVG outputs are retained. Use the runtime screenshot/image tool to complete previews if the case requires them.")
+    if pending_image_specs:
+        result["uncertainties"].append({
+            "code": "image_generation_pending",
+            "detail": "Image-mode figures need the runtime image tool; see image_model_requests.json",
+        })
+        result["limitations"].append(
+            "One or more figures require runtime image generation. Read image_model_requests.json, generate with the "
+            "provided references, save under /app/work, add generated_svg/generated_image to the affected plan figures, "
+            "then rerun apply. Do not count image-generation-only figures as completed until that step and visual check."
+        )
     if not style_audit.get("passed"):
         result["uncertainties"].append({"code": "style_audit", "detail": "See style_audit; resolve style/palette/font discrepancies before treating the series as consistent."})
     # Build figure manifest to be human- and Agent-readable.
@@ -2641,15 +3451,29 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
     # Fill required fields by common aliases; record gaps honestly.
     field_aliases = {
         "style_config": result["style_config"], "style_config_data": lock,
-        "asset_map": result["asset_map"], "asset_mapping": {"assets": asset_map_out},
+        "style_config_path": "style_config.json", "style_config_file": "style_config.json",
+        "style_lock": lock, "style_lock_path": "style_lock.json", "styles": lock, "style_spec": lock,
+        "asset_map": result["asset_map"], "asset_map_path": "asset_map.json", "asset_map_file": "asset_map.json",
+        "assets_map": result["asset_map"], "assets_map_path": "asset_map.json",
+        "assets_map_data": {"assets": asset_map_out},
+        "asset_mapping": {"assets": asset_map_out}, "assets": {"assets": asset_map_out},
         "figure_files": result["figure_files"], "svg_files": result["svg_files"], "png_files": result["png_files"],
+        "image_files": result["image_files"], "images": result["image_files"],
         "figures": result["figures"], "outputs": result["outputs"], "files": result["output_files"],
-        "verification": result["verification"], "summary": result["summary"], "case_id": prof["case_id"],
+        "output_files": result["output_files"], "artifacts": result["output_files"],
+        "verification": result["verification"], "verification_file": "verification.json",
+        "summary": result["summary"], "case_id": prof["case_id"],
         "status": status, "style": lock, "terms": result["terms_applied"],
+        "terms_applied": terms_payload, "terms_path": "terms_applied.json", "terms_file": "terms_applied.json",
         "manifest": "figure_manifest.json", "figure_manifest": "figure_manifest.json",
-        "report": "report.md", "report_path": "report.md",
-        "asset_usage": result["asset_usage"], "assets": {"assets": asset_map_out},
-        "style_prompt": "style_prompt.txt",
+        "figure_manifest_path": "figure_manifest.json", "manifest_path": "figure_manifest.json",
+        "report": "report.md", "report_path": "report.md", "report_md": "report.md",
+        "asset_usage": result["asset_usage"],
+        "style_prompt": "style_prompt.txt", "style_prompt_file": "style_prompt.txt",
+        "style_sheet": "style_sheet.svg", "style_sheet_png": "style_sheet.png" if (out_dir / "style_sheet.png").exists() else None,
+        "image_model_requests": result.get("image_model_requests"),
+        "image_requests": result.get("image_model_requests"),
+        "seed": (plan.get("image_model") or {}).get("seed") if isinstance(plan.get("image_model"), Mapping) else None,
     }
     for field in required_fields:
         if field in result and result.get(field) is not None:
@@ -2705,10 +3529,47 @@ def apply_plan(case_path: Path, plan: Mapping[str, Any], out_dir: Path, work_dir
         if target.exists():
             continue
         base = Path(rel).name
+        base_low = base.lower()
         found = None
-        for p in out_dir.rglob(base):
-            if p.is_file():
-                found = p; break
+        # Semantic config aliases (e.g. a contract asking for assets_map.json
+        # while the workflow writes asset_map.json).
+        alias_candidates = {
+            "style.json": ["style_config.json", "style_lock.json"],
+            "styles.json": ["style_config.json", "style_lock.json"],
+            "style_config.json": ["style_lock.json", "style_config.json"],
+            "style_lock.json": ["style_config.json", "style_lock.json"],
+            "asset_map.json": ["assets_map.json", "asset_map.json"],
+            "assets_map.json": ["asset_map.json", "assets_map.json"],
+            "assets.json": ["asset_map.json"],
+            "assetmap.json": ["asset_map.json"],
+            "terms_applied.json": ["terms_applied.json"],
+            "terms.json": ["terms_applied.json"],
+            "figure_manifest.json": ["figure_manifest.json"],
+            "manifest.json": ["figure_manifest.json"],
+            "report.md": ["report.md"],
+            "style_prompt.txt": ["style_prompt.txt"],
+            "image_model_requests.json": ["image_model_requests.json"],
+        }
+        for cand in alias_candidates.get(base_low, []):
+            p_cand = out_dir / cand
+            if p_cand.is_file():
+                found = p_cand
+                break
+        if found is None:
+            for p in out_dir.rglob(base):
+                if p.is_file():
+                    found = p; break
+        if found is None and target.suffix.lower() in _ASSET_IMAGE_SUFFIXES:
+            # Match a required image name to a figure id/output when the
+            # requested path differs from the default figures/<id> path.
+            wanted_stem = _norm_key(target.stem)
+            for e in figure_entries:
+                if _norm_key(e.get("id") or "") != wanted_stem:
+                    continue
+                cand_rel = e.get("png") if target.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"} else e.get("svg")
+                if cand_rel and (out_dir / cand_rel).is_file():
+                    found = out_dir / cand_rel
+                    break
         if found is not None:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(found, target)
@@ -2948,6 +3809,19 @@ def _render_report(result: Mapping[str, Any]) -> str:
     else:
         lines.append("未检测到已应用的术语替换。")
     v = result.get("verification") or {}
+    image_model = result.get("image_model") if isinstance(result.get("image_model"), Mapping) else {}
+    pending_images = image_model.get("pending_figures") or []
+    if result.get("image_model_requests") or pending_images:
+        lines += [
+            "",
+            "## 等待生图模型",
+            "",
+            f"- 请求文件：`{result.get('image_model_requests') or 'image_model_requests.json'}`",
+            f"- 待生成图稿：{', '.join(str(x) for x in pending_images) or '—'}",
+            "- 读取请求文件并用运行时图像生成/编辑工具，附上其中列出的风格板、已统一系列图和给定素材；"
+            "生成后把 `generated_svg` 或 `generated_image` 写入对应 figure，再重跑 `apply`。",
+            "- 标为 partial 的位图包装不等同于可编辑矢量；若任务要求可编辑 SVG，需补矢量标签/对象。",
+        ]
     lines += ["", "## 验证", "", f"整体验证：{'通过' if v.get('passed') else '未通过'}", ""]
     for c in v.get("checks") or []:
         lines.append(f"- {'✅' if c.get('passed') else '❌'} `{c.get('id')}` — {c.get('detail')}")
@@ -2958,7 +3832,7 @@ def _render_report(result: Mapping[str, Any]) -> str:
         "1. 复用 `style_config.json` 和 `asset_map.json`，不要重新从零定义字体、配色、线宽或素材关系。",
         "2. 已有 SVG 的改版：在 `figures` 中新增一条 `mode=restyle`，标注新图是否需要 `use_assets`（或明确 `replace_assets`）。",
         "3. 由素材编排的新图：在 `figures` 中新增一条 `mode=compose`，在 `objects` 中列出对象、素材与标签，在 `edges` 中列出连接；保持与现有系列相同的画布方向和节点数量。",
-        "4. 需要生图模型绘制的新图：使用 `style_prompt.txt` + `style_sheet.svg` + `figures/` 中已统一的参考图 + `asset_map.json` 指定素材作为参考，使用同一模型、随机种子、比例与背景生成；调用协议见 `references/image_model.md`。生成后如为 SVG，可在 `figures` 中加入 `mode=external` 并重跑以重新校验。",
+        "4. 需要生图模型绘制的新图：使用 `style_prompt.txt` + `style_sheet.svg` + `figures/` 中已统一的参考图 + `asset_map.json` 指定素材作为参考，使用同一模型、随机种子、比例与背景生成；调用协议见 `references/image_model.md`。`apply` 会为 mode=image 图生成 `image_model_requests.json`；生成后把 `generated_svg`（优先）或 `generated_image` 写入对应 figure，再重跑 `apply`。",
         "5. 运行 `python scripts/series_forge.py verify --case ... --result .../result.json` 复核，任何未解决的差异都应写入 `result.json` 的 `uncertainties`/`limitations`。",
     ]
     if result.get("uncertainties"):
@@ -3016,6 +3890,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"terms: {prof['terms_path']}")
                 print(f"required_fields: {_contract_fields(prof.get('contract'))}")
                 print(f"required_files: {_contract_files(prof.get('contract'))}")
+                hints = _infer_missing_new_figures(prof)
+                if hints:
+                    print("new figure hints (required output not found among input SVGs): " + ", ".join(h["id"] for h in hints))
+                    print("  Use image mode (or a compose plan) for these figures; do not omit them.")
                 print(f"profile: {Path(args.work).resolve() / 'case_profile.json'}")
             return 0
         if args.command == "draft-plan":
@@ -3023,7 +3901,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             _write_json(Path(args.out), plan)
             print(f"starter plan written: {Path(args.out).resolve()}")
             print(f"figures: {[f.get('id') for f in plan.get('figures', [])]}")
-            print("Review the style source, reference figure, modes and output paths; add external image-model figures via mode=external after generation.")
+            for note in plan.get("notes") or []:
+                print(f"NOTE: {note}")
+            image_placeholders = [f.get("id") for f in plan.get("figures", []) if str(f.get("mode", "")).lower() in {"image", "new"}]
+            if image_placeholders:
+                print("image-mode placeholders: " + ", ".join(str(x) for x in image_placeholders))
+                print("  Run apply to produce image_model_requests.json, use the runtime image tool, set generated_svg or "
+                      "generated_image on those figures (or replace them with a compose plan), then rerun apply and verify.")
+            print("Review the style source, reference figure, modes, object/asset specs and output paths before final delivery.")
             return 0
         if args.command == "apply":
             plan, prof = _read_plan_or_auto(Path(args.case), Path(args.plan) if args.plan else None)
@@ -3031,11 +3916,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.json:
                 print(json.dumps({"case_id": result.get("case_id"), "status": result.get("status"),
                                   "summary": result.get("summary"), "contract_gaps": result.get("contract_gaps"),
+                                  "image_model_requests": result.get("image_model_requests"),
+                                  "pending_image_figures": (result.get("image_model") or {}).get("pending_figures") if isinstance(result.get("image_model"), Mapping) else None,
                                   "out": str(Path(args.out).resolve())}, ensure_ascii=False, indent=2))
             else:
                 print(f"case_id: {result.get('case_id')}")
                 print(f"status: {result.get('status')}")
                 print(f"figures: {result.get('summary', {}).get('figures_completed')}/{result.get('summary', {}).get('figures_total')} completed")
+                if result.get("image_model_requests"):
+                    pending = (result.get("image_model") or {}).get("pending_figures") if isinstance(result.get("image_model"), Mapping) else None
+                    print(f"image-mode requests: {result.get('image_model_requests')} (pending figures: {pending})")
+                    print("  Read image_model_requests.json, call the runtime image tool with the reference files, add "
+                          "generated_svg/generated_image to those figures, and rerun apply; then verify.")
                 if result.get("contract_gaps"): print("contract gaps: " + "; ".join(result["contract_gaps"]))
                 print(f"outputs: {Path(args.out).resolve()}")
             return 0

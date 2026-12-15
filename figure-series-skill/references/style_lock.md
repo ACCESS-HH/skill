@@ -59,6 +59,15 @@
 - `object_styles`：对象/素材键 → `{fill, stroke, stroke_width}`（也接受直接给主色）
 - `canvas`：`{width, height}`
 
+## 有效样式计算（含 CSS）
+
+`analyze` 不是只读元素上的 `fill`/`font-family` 属性。它会把 SVG `<style>` 的规则按标签、class、id、
+属性和后代/子代作用域匹配到元素，再与 presentation attributes、inline style 按 CSS 优先级合并；
+支持 `:root` 自定义属性、`var(--name, fallback)` 继承/回退、常见命名颜色、`rgb()` 与 `hsl()`。
+restyle 会把锁定后的颜色/字体/描边/连接线写进内联样式或目标属性，所以旧 `<style>` 规则不会把已锁定的
+颜色“赢回去”。复杂伪类、兄弟组合器和外部 `!important` 不在完整浏览器 CSS 引擎范围内；遇到这些情况
+用 `style_overrides` 或排查具体元素，不要假设脚本会像浏览器一样处理所有 CSS。
+
 ## 样式锁包含什么
 
 `style_config.json` 中至少有：

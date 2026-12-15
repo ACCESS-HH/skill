@@ -3,6 +3,11 @@
 本 Skill 的默认路线是“矢量优先”，但**新增或替换图稿**确实可能需要生图模型：新的科学插画、纹理、
 无法由给定素材组合出来的对象、或案例明确要求图像生成时。这里给出可执行、可验收的调用协议。
 
+`draft-plan` 会把 `output_contract.required_files` 中缺失的 `series_*` 图自动加入为
+`mode: "image"` 占位（`auto_planned: true`，inspect 中见 `new_figure_hints`）。首次 `apply` 会生成
+`image_model_requests.json` 并保持 `partial`；这不是最终交付。按本协议生成后把 `generated_svg`
+（优先）或 `generated_image` 写入对应 figure，再重跑 `apply`。
+
 核心目标不是“生成一张好看的图”，而是**生成一张属于同一系列、内容正确、可用且尽量可编辑的图**。
 因此，文字、对象数量、素材身份、布局方向和科学关系必须由 Agent 逐项核对；不要让扩散模型替代事实决策。
 
@@ -26,7 +31,10 @@
    - `style_sheet.svg` / `style_sheet.png`（可交给模型作风格参考）；
    - `figures/*.svg` 与 `figures/*.png`（已统一的系列参考图）；
    - `style_prompt.txt`（共享风格描述）；
-   - `asset_map.json` 与素材文件（对象参考）。
+   - `asset_map.json` 与素材文件（对象参考）；
+   - **`image_model_requests.json`**：为 `mode=image` 的必需新图生成的请求文件，含 prompt、style/  
+     参考文件、素材参考、对象/标签、目标输出、验收项和下一步。优先按该文件的请求调用工具，不要
+     忽略它。若任务能用给定素材 compose，应优先改 plan 为 `compose`，而不是用生图模型重画。
 2. 从任务/案例中写出**内容规格**（不能凭感觉）：
    - 图的目标/用途；
    - 必须出现的对象、素材、数量、关系/箭头方向；
@@ -172,14 +180,18 @@ OUTPUT:
 
 ## 5. 模型输出如何接入交付
 
-- **SVG 输出**：保存为 `/app/work/generated/<id>.svg`；在 plan 中增加 `external` 条目（优先），
-  重跑 `apply`，让脚本再套一遍共享样式并纳入 `style_audit`。
-- **PNG 输出 + 案例要求可编辑 SVG**：不要直接把 PNG 塞进文件冒充可编辑图。以模型输出作为
-  视觉参考/对象图，使用 `compose` 或 SVG 重建对象、标签、连接；若必须保留模型原创的画面，
-  在 SVG 中把模型图作为参考层并叠加可编辑文字/标注，明确说明哪些部分不可编辑；在 `result.json`
-  的 `limitations` 中如实记录。
-- **PNG 输出 + 案例允许位图**：`mode: "external"` + `source_png`，脚本会复制 PNG 并生成 SVG 占位，
-  状态标记为 `partial`；记录限制。
+- **SVG 输出**：保存为 `/app/work/generated/<id>.svg`；在对应 `mode: "image"` 的 figure 中写
+  `"generated_svg": "/app/work/generated/<id>.svg"`，再重跑 `apply`；脚本会把它当作外部 SVG 重新套
+  共享样式、纳入 `style_audit` 与契约检查。也可以在 plan 中新增 `mode: "external"` 条目并设
+  `source_svg`（`generated_svg` 是其别名）。
+- **PNG 输出 + 案例要求可编辑 SVG**：不要直接把 PNG 塞进文件冒充完全可编辑图。优先使用模型输出
+  作为对象/视觉参考，用 `compose` 或 SVG 重建对象、标签、连接；若必须保留模型原创画面，可在
+  SVG 中把它作为参考层并叠加可编辑文字/标注，明确说明哪些部分不可编辑。
+- **PNG 输出回填**：在对应 `mode: "image"` figure 中写
+  `"generated_image": "/app/work/generated/<id>.png"`（或 `mode: "external"` + `source_png`）。
+  脚本会复制 PNG 并把位图以 **data URI** 嵌入 self-contained SVG（不再引用本机 `file://`），但仍
+  标记为 `partial`，因为嵌入位图不是完全可编辑的矢量科学内容；记录该限制，不能声称它是完整矢量。
+  提交前应核对最终文件是否满足任务对可编辑 SVG 的要求。
 - **结果记录**：建议在 `plan.image_model`（或 `result_extra`）记录：工具名、模型、seed、prompt 文件、
   参考图列表、输出文件、重试次数；脚本会把它写进 `result.json` 的 `image_model` 字段。
 
@@ -188,7 +200,8 @@ OUTPUT:
 不要伪造“生图模型调用”。检查环境说明/工具列表；如果确认没有可用图像生成工具：
 
 - 已有图：用 `restyle` + `compose` 完成可交付部分；
-- 确实无法由矢量/素材完成的新图：在 `result.json` 中记录 `status: "partial"` 和未完成原因；
+- 确实无法由矢量/素材完成的新图：保留 `mode: "image"` 的占位并运行 `apply`，产出
+  `image_model_requests.json`，在 `result.json` 中记录 `status: "partial"` 和未完成原因；
 - 不要把位图当作矢量，不要把未生成的图/占位图当作完成；
 - 在 `report.md` / `uncertainties` 里说明需要什么工具或素材。
 

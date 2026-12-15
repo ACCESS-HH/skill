@@ -40,6 +40,7 @@
 | `image_model` | 生图模型元数据（模型、seed、参考图等），会原样写入结果；不替代实际调用。 |
 | `result_extra` | 额外写入 `result.json` 的字段；不覆盖已有字段。适合承接案例的少量自定义字段。 |
 | `contract_map` | 把案例要求字段映射到本脚本结果里的值。值可为字面量，或 `{{点分路径}}` 占位符。 |
+| `notes` | Agent 审阅提示（`draft-plan` 会写自动新图占位等提醒）；不参与执行。 |
 
 `contract_map` 示例（把案例要求的 `deliverables` 映射到输出文件清单）：
 
@@ -63,10 +64,15 @@
 | 字段 | 适用模式 | 说明 |
 | --- | --- | --- |
 | `id` | 全部 | 图稿 id；也用来生成默认输出名。 |
-| `mode` | 全部 | `restyle`（默认）、`compose`、`external`、`image`（占位）。 |
+| `mode` | 全部 | `restyle`（默认）、`compose`、`external`、`image`（必需新图占位/待生图）。 |
 | `input` | restyle/external | 输入 SVG 路径（应保留的图稿）。 |
 | `source_svg` | external | 外部工具/生图模型产出的 SVG；会重新过一遍样式与验证。 |
-| `source_png` | external | 只有位图时的兜底；会记为 `partial` 并在 SVG 中嵌入位图，**不是**可编辑图稿。 |
+| `source_png` | external | 只有位图时的兜底；会记为 `partial` 并在 SVG 中以 data URI 嵌入位图，**不是**可编辑图稿。 |
+| `generated_svg` | image/external | 工具产出 SVG 的回填路径；image 模式借此完成生成环节，优先于 `generated_image`。 |
+| `generated_image` | image/external | 工具产出 PNG/JPEG 的回填路径；apply 会复制 PNG 并生成 self-contained SVG，状态仍为 `partial`。 |
+| `prompt` / `image_prompt` | image | 新图的内容提示；显式给出时优先，否则由任务、`content`、`objects`、风格和 `task.md` 合成。 |
+| `references` | image | 该图附加参考文件（相对/绝对路径）；全局风格板、参考图和素材会自动加入 `image_model_requests.json`。 |
+| `auto_planned` | image | `draft-plan` 根据缺失的必需输出新图自动加占位时为 true；需审阅并替换/生成。 |
 | `output_svg` | 全部 | 输出 SVG 相对路径；默认 `figures/<id>.svg`。 |
 | `output_png` | 全部 | 输出 PNG 相对路径；默认与 SVG 同名 `.png`。若设为 `false` 则不出预览。 |
 | `png_width` / `png_height` | 全部 | 指定预览像素尺寸；未给出时用 viewBox 尺寸。 |
@@ -152,6 +158,43 @@
 ```
 
 第二种情况会把位图嵌入 SVG，状态会降为 `partial`；除非案例明确允许位图，否则应回到矢量重建。
+`generated_svg`/`generated_image` 是 `source_svg`/`source_png` 的便捷别名，可直接写在 `image` 或
+`external` figure 上。
+
+### image / 必需新图占位
+
+`draft-plan` 会读 `output_contract.required_files`：如果其中要求某张 `series_*` 图片，但输入中没有对应
+SVG 系列文件，且任务文本表明要新增/生成图，则自动加入：
+
+```json
+{
+  "id": "series_c",
+  "mode": "image",
+  "output_svg": "figures/series_c.svg",
+  "output_png": "figures/series_c.png",
+  "auto_planned": true,
+  "reason": "required output figure is not present among the input SVGs..."
+}
+```
+
+首次 `apply` 会：
+- 将有生成内容的图（如已完成图）正常输出；
+- 对这些 image 占位保持 `status: "pending"`，并在输出目录写 `image_model_requests.json`（含 prompt、
+  参考文件、素材、对象、标签、画布、目标输出和验收项）；
+- 将整体 `status` 保持为 `partial`，在 `result.json`/`report.md` 记录 pending，不把它们算作完成。
+
+按请求文件调用运行时图像工具后，在**同一 figure** 写：
+
+```json
+{
+  "generated_svg": "/app/work/generated/series_c.svg"
+}
+```
+
+（若只得到位图，则 `generated_image`。）重跑 `apply`：`generated_svg` 走外部 SVG 样式化并尝试纳入
+`completed`（并重新进入 style/contract/verify 检查）；`generated_image` 会被嵌入 self-contained SVG，
+但仍只是 `partial`。若不适用，
+可以把占位改成 `compose` 或删掉（前提是 `output_contract` 不真的要求它）。
 
 ## 样式覆盖（style_overrides）
 
@@ -192,5 +235,10 @@
 修改 `output_svg` / `output_png`，并把 `style_config.json`、`asset_map.json` 等必要文件路径写进要求的
 位置（脚本还会在缺文件时按 basename 尝试补齐，并报告 `contract_gaps`）。
 
-`apply` 的 `--json` 输出会给出 `status`、`summary`、`contract_gaps`；`verify` 会重新核对字段、文件、
-样式、内容与 PNG。把它们作为交付前的最后一道门。
+`apply` 的 `--json` 输出会给出 `status`、`summary`、`contract_gaps`、`image_model_requests` 与
+pending 图；`verify` 会重新核对字段、文件、样式、内容与 PNG。把它们作为交付前的最后一道门。
+
+常见合同别名已在脚本中处理：`assets_map.json` ↔ `asset_map.json`、`style.json` ↔ `style_config.json`、
+`style_lock.json`、`terms.json` ↔ `terms_applied.json`、`manifest.json` ↔ `figure_manifest.json`；
+`required_fields` 还接受 `assets_map`、`style_lock`、`styles`、`asset_mapping`、`image_files`、
+`figure_files`、`output_files` 等常见写法。仍无法满足的字段/文件会进入 `contract_gaps`，不要当成满足。

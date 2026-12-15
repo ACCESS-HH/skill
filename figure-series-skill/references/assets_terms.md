@@ -32,6 +32,15 @@
 ]
 ```
 
+也可接受按图/按素材嵌套的结构（如 `{"series_a": {"sample_tube": {"asset": "sample_tube.svg"}}}`）；
+脚本会递归找到对象 → 素材映射，并用所有素材引用来做文件分类。
+
+**素材可以放在系列图同一目录**。官方输入可能例如 `inputs/series/{sample_tube.svg,incubator.svg,
+plate_reader.svg}` 与 `series_a.svg`、`series_b.svg` 并列。发现逻辑会优先把 stem 含 `series` 的 SVG 当作
+系列图、将 `assets_map` 引用/映射到的 SVG 当作素材；`asset_files` 与 `series_paths` 是分开的。
+如果自定义命名不符合这一约定，`case_profile.json.series_detection` 会给出分类依据，应在 plan 中显式
+检查/调整，避免把素材当成需要统一的另一张图。
+
 `assets_map.json` 的值按以下顺序解析：映射文件所在目录 → `case.json` 所在目录；如果只给文件名或
 素材名，会再按 basename/stem 在发现的素材文件中匹配。`case_profile.json` 与 `asset_map.json` 会记录
 解析后的真实路径、存在性和被哪些图使用（`used_in`）。
@@ -101,6 +110,10 @@
 
 - 仅替换对象/分组中的图形叶子（`rect/circle/ellipse/line/polyline/polygon/path/image/use`），
   保留文本、标题与对象组内的非图形节点。
+- 优先按 id/class/data-object 匹配（也解析 SVG `<style>` 中的 class 选择器）；如果对象组没有稳定
+  id/class，则回退到“组内标签归一化后等于素材键”（如 `Sample Tube` ↔ `sample_tube`），选中最近的
+  祖先组并为其补 `id`/`data-object`。替换记录的 `match` 字段会标明 `id_or_class` 或 `label_ancestor`，
+  不要把 `bbox_unavailable` 或未匹配的对象当作已替换。
 - 用图形叶子的近似包围盒定位嵌套素材 SVG；支持基本 `transform`（translate/scale/rotate/matrix/
   skew）；路径按贝塞尔/折线近似求包围盒。
 - 素材会先去掉全画布背景矩形，再以嵌套 `<svg viewBox ... preserveAspectRatio="xMidYMid meet">`
@@ -112,7 +125,13 @@
 
 ## 3. 用素材新增图（compose）
 
-当任务要求新增一张图，或需要按指定对象/素材/顺序重排一张图时，用 `compose`：
+当任务要求新增一张图，或需要按指定对象/素材/顺序重排一张图时，用 `compose`。
+如果输入中没有该新图文件、但 `output_contract.required_files` 要求它，`draft-plan` 会先加一个
+`mode: "image"` 的必需新图占位（`auto_planned: true`）。能把新图用给定素材和指定顺序组成时，把该
+占位替换为 `compose`；确实需要新绘制时，保留 `image` 并按 `references/image_model.md` 的请求文件
+调用图像工具。不要静默删除必需的输出图。
+
+`compose` 例子：
 
 ```json
 {

@@ -13,6 +13,9 @@
 - `plans/full-compose.json`：完整计划（两图 `restyle` + 一图 `compose`）；
 - `plans/restyle-assets.json`：仅现有两图的中间计划，用于演示增量步骤；若直接配完整输出契约运行，
   缺少 `series_c` 是预期缺口，不是脚本错误；
+- 自动 `draft-plan` 会把输出契约要求、但输入中不存在的 `series_c` 识别为 `mode: "image"` 占位；这是
+  生图模型的入口，而不是最终图。能由给定素材和顺序 compose 时，示例计划优先使用 `compose`，以保持
+  标签/素材/数量/可编辑性可控；
 - `demo/*.svg`：`full-compose.json` 自测输出的三张 SVG 预览（为保持纯文本提交包，PNG 未纳入；实际运行会生成）。
 
 ## 复现
@@ -52,6 +55,7 @@ Windows 下把 `python3` 换成 `python` 或可用的解释器路径；`/tmp` �
 ├── figure_manifest.json
 ├── style_sheet.svg / style_sheet.png
 ├── style_prompt.txt
+├── image_model_requests.json     # 仅当 image-mode 必需新图仍待生成时存在
 └── figures/
     ├── series_a.svg / series_a.png
     ├── series_b.svg / series_b.png
