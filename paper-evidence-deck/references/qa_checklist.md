@@ -77,6 +77,12 @@ Use this after finalization and before declaring the result complete.
 
 - [ ] Only text files; no PDF/DOCX/PPTX/PNG binaries, symlinks or credentials.
 - [ ] ≤50 UTF-8 text files, each ≤500 KB, total ≤2 MB.
+- [ ] `python3 -X utf8 scripts/check_package.py` passes (hidden/dot files,
+      extensionless files, unsupported extensions, binary/non-UTF-8 content,
+      symlinks and limits are checked).
+- [ ] No `.gitignore`, `.DS_Store` or other hidden dot files are inside the
+      submitted Skill; the platform precheck rejects unsupported Skill resources
+      before running cases (keep repo-only ignore files out of the package).
 - [ ] `SKILL.md` has valid name/description frontmatter and is executable by the
       instructions.
 - [ ] `SUBMISSION.md` covers 好任务 / 好作品 / 好效果 honestly.

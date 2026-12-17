@@ -115,7 +115,7 @@ Agent 负责叙事与内容取舍（`deck_plan.json`）；脚本从不替 Agent 
 ### 交付物与公开链接
 
 - 公开作品链接：`https://github.com/ACCESS-HH/skill/tree/main/paper-evidence-deck`（同时写入 `GITHUB_URL.txt`，第二行 `SKILL.md`）。
-- 提交目录根包含：`SKILL.md`、`README.md`、`SUBMISSION.md`、`GITHUB_URL.txt`、`requirements.txt`、`LICENSE`、`scripts/`、`assets/`、`references/`、`examples/`、`tests/`。
-- 提交包仅含 UTF-8 文本文件；不含二进制文档、账号凭证或 API Key。官方案例由平台提供/运行，本包不预置正式答案。
+- 提交目录根包含：`SKILL.md`、`README.md`、`SUBMISSION.md`、`GITHUB_URL.txt`、`requirements.txt`、`LICENSE.txt`、`scripts/`、`assets/`、`references/`、`examples/`、`tests/`。
+- 提交包仅含 UTF-8 文本文件；不含二进制文档、账号凭证或 API Key。仅使用受支持的资源类型（`.md`、`.txt`、`.json`、`.py` 等），不含 `.gitignore` 等隐藏文件；可用 `scripts/check_package.py` 预检文件类型、数量、体积和编码。官方案例由平台提供/运行，本包不预置正式答案。
 
 **一句话总结**：Paper Evidence Deck 把一个“看起来能生成 PPT”的任务，收敛成一条可验证的取证—叙事—模板内构建—真实渲染—结构化交付链；它最重要的设计选择是**对证据、保留页和渲染结果不说没有发生的话**。

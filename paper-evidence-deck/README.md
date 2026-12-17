@@ -273,6 +273,22 @@ The full field reference is `references/deck_plan.md`; the illustrative schema i
 python3 -m unittest discover -s tests -v
 ```
 
+### Packaging preflight
+
+Before uploading the Skill itself, run:
+
+```bash
+python3 -X utf8 scripts/check_package.py
+```
+
+It checks the submission package for hidden/dot files (for example an accidental
+`.gitignore`), extensionless files, unsupported extensions, symlinks, binary or
+non-UTF-8 content, the 50-file limit, the 500 KB per-file limit and the 2 MB
+total limit. The platform's own format precheck can reject an unsupported Skill
+resource **before any case runs**, so repository-only files such as `.gitignore`
+must not be inside the submitted Skill directory. This check is local and
+advisory; the platform precheck remains authoritative.
+
 ## Scope, limitations and maintenance
 
 - The extraction/table/vector heuristics are not a substitute for reading the
@@ -302,7 +318,7 @@ SKILL.md                         agent-facing operating instructions
 README.md                        this human guide
 SUBMISSION.md                    task-oriented submission explanation
 GITHUB_URL.txt                   public repository/folder link
-LICENSE                          MIT
+LICENSE.txt                      MIT
 requirements.txt                 Python dependencies
 scripts/                         deterministic pipeline
 assets/                          plan schema and fill-in template
@@ -314,7 +330,7 @@ tests/                           text-only static tests
 ## License and acknowledgements
 
 Original code and documentation in this package are released under the MIT
-License (see `LICENSE`). It uses open-source libraries (python-pptx, PyMuPDF,
+License (see `LICENSE.txt`). It uses open-source libraries (python-pptx, PyMuPDF,
 Pillow, pypdf, LibreOffice/poppler); their licenses and attribution remain with
 their projects. The synthetic demo paper is fictional and included only to
 exercise the pipeline, not as a real research contribution.
