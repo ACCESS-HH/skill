@@ -12,7 +12,7 @@ description: >-
 
 # 科研数据清洗与处理
 
-本 Skill 把一个**由数据字典、单位/QC 规则、清洗工单及输出契约描述的真实科研表格任务**，变成一次可复跑、可逐字段核对的清洗运行。核心引擎是本目录下的 `scripts/science_clean.py`（仅使用 Python 标准库；`.xlsx` 需要 openpyxl，YAML 规则文件需要 PyYAML）。
+本 Skill 把一个**由数据字典、单位/QC 规则、清洗工单及输出契约描述的真实科研表格任务**，变成一次可复跑、可逐字段核对的清洗运行。核心引擎是本目录下的 `scripts/science_clean.py`（仅使用 Python 标准库；`.xlsx` 需要 openpyxl，YAML 规则文件需要 PyYAML），`scripts/workorder_rules.py` 负责把**显式自由文本工单**保守解释成 plan 规则（单位、去重、QC/LOD、行过滤、输出列、舍入/小数格式等），并逐条记录已应用/未解决项。v2.0.0 还支持 SQLite 输入、多表 concat/join 对齐、标题/空行/重复表头/脚注布局恢复和更完整的输出契约字段。
 
 **适用**：科研汇总表/文献转录表/仪器导出表的缺失值与检出限、异常值筛选、重复记录、编码/单位/数字格式转换、逐字段质量报告、原始值/变更审计。  
 **不适用**：替代原始实验、统计建模/显著性检验、凭空填补缺失、推断总体参数、编造数据或来源。
@@ -36,14 +36,16 @@ description: >-
 
 | 路径（相对本 Skill） | 用途 |
 |---|---|
-| `scripts/science_clean.py` | 唯一的清洗引擎与命令行入口 |
-| `references/plan_schema.md` | `plan.json` 完整字段、自动规则吸收和契约适配 |
+| `scripts/science_clean.py` | 清洗引擎与命令行入口（inspect / draft-plan / apply / auto / verify） |
+| `scripts/workorder_rules.py` | 显式自由文本工单解释器（单位/去重/QC/LOD/行过滤/输出列/舍入；未支持条款会进入 unresolved） |
+| `references/plan_schema.md` | `plan.json` 完整字段、自动规则吸收、多表 additional_sources 与契约适配 |
 | `references/cleaning_playbook.md` | 工单条款到规则的对照、常见坑与人审清单 |
 | `references/data_dictionary_template.csv` | 数据字典模板 |
 | `references/missing_codes.csv` | 默认缺失码语义表 |
 | `references/unit_conversions.csv` | 内置单位换算（按质量/体积/物质的量等基准生成并断言；案例规则优先） |
 | `examples/` | 一组**合成**输入、调用方式和示例输出（非正式案例） |
-| `tests/selftest.py` | 离线合成自检（可用 `python3 -B tests/selftest.py` 运行；非官方评分证据） |
+| `tests/selftest.py` | 离线合成自检（基础能力；可用 `python3 -B tests/selftest.py` 运行；非官方评分证据） |
+| `tests/test_v2_features.py` | v2 功能回归（工单解释、跨表对齐、SQLite、版式恢复；非官方评分证据） |
 
 ## 快速开始（在官方运行环境中）
 
@@ -61,9 +63,10 @@ python3 "$SKILL_DIR/scripts/science_clean.py" inspect \
 python3 "$SKILL_DIR/scripts/science_clean.py" draft-plan \
   --case /input/case.json --work "$WORK" --out "$WORK/plan.json"
 
-# 3) 阅读 /input/task.md、workorder、字典与输出契约；检查 plan.json 的 source 和 plan_notes
+# 3) 阅读 /input/task.md、workorder、字典与输出契约；检查 plan.json 的 source、plan_notes
+#    和 workorder_interpretation（工单逐条解释，含 unresolved）
 #    若 source 是示例/错误表，改用：draft-plan ... --table PATH 或 --table case:JSON_PATH
-#    然后编辑 plan.json 实现工单中尚未自动合并的动作（去重/映射/输出字段等）
+#    draft-plan 已自动解释显式工单并合并结构化单位/QC 规则；只需补齐 unresolved 中的动作
 
 # 4) 执行清洗（目录里应生成 cleaned/audit/quality/result/verification 等）
 python3 "$SKILL_DIR/scripts/science_clean.py" apply \
@@ -74,12 +77,13 @@ python3 "$SKILL_DIR/scripts/science_clean.py" verify \
   --case /input/case.json --result "$OUT/result.json" --out "$WORK/verification_recheck.json"
 ```
 
-**预算紧张时**，在确认了实际数据表后可以运行下面的命令保存一份诚实的第一版交付；它会排除示例文件、应用能解析的字典/规则，但不会推断工单动作、不会去重或插补，并且固定为 `partial`。**不要把 `auto` 当作最终结果**：
+**预算紧张时**，在确认了实际数据表后可以运行下面的命令保存一份第一版交付：它会排除示例文件，应用可解析的字典/结构化规则和**显式工单解释器**；若工单条款全部被处理且输出契约通过，`status` 可为 `completed`，否则保持 `partial` 并列出 unresolved。**如 `workorder_interpretation.unresolved` 非空，必须补齐后再交付；不要把 `auto` 当成免审路径**：
 
 ```bash
 python3 "$SKILL_DIR/scripts/science_clean.py" auto \
   --case /input/case.json --out "$OUT" --work "$WORK"
 # 如已确定主表，可追加 --table PATH 或 --table case:JSON_PATH；--dictionary 同理
+# 需要查看未自动执行条款时的工单解释：draft-plan 输出 workorder_interpretation
 ```
 
 ## 执行顺序
@@ -103,11 +107,11 @@ python3 "$SKILL_DIR/scripts/science_clean.py" auto \
 - 打开实际数据/字典确认；文件名和列名可能被故意破坏。`draft-plan` 会排除 `case.json` 自身、`interface-example*` 和字典/工单/示例文件后选择主表。
 - 如果数据不是标准 CSV，可以使用 `plan.source` 的 `case_json` 形式直接读取 `case.json` 内的表，或用 `inline_text`。
 - 表头乱码会由引擎修复（保留原始表头）；无 BOM 的 UTF-16 由 NUL 位置启发式识别；仍无法无损解码时如实记录 warning。
-- **多张表时**：先确定主表与每张表的真实主键/粒度；对每张表分别建 plan、分别 `apply` 到不同子目录，保留各自的审计和 `case_id`，再按工单指定的主键/字段做显式合并。不要把不同表直接拼接，也不要把“所有列相同”当作跨表主键。合并逻辑要新增到案例适配器中，并在结果中说明来源表与连接键。单次 `apply` 不自动跨表连接。
+- **多张表时**：v2.0.0 会在工单/task 明确要求 merge/join/combine/align 时自动发现副表并写入 `additional_sources`：同构表按行 concat，互补表按共同主键 left join；`inspect` 还会列出 `additional_sources` 候选。也可手工在 plan 中写 `additional_sources`（`mode: concat|join`、`on`、`how`）。合并后 `audit.csv`/`record_status.csv`/`cleaned.csv` 带 `_source_table`/join 元数据；无法自动推断连接键时会在 `workorder_interpretation.unresolved` 报告，不要强行拼接。若工单指定了别名/非键列连接，先人工确认 `on` 并保留 join 证据。
 
 ### 3. 生成计划并核对自动规则
 
-- `draft-plan` 会读取字典并推断字段类型/单位/QC，给出 `key_candidates`；同时自动吸收结构化 `unit_rules`/`qc_rules`/`limits`/规则文件中的字段级规则（字段带 `RULE-AUTO`）。它**不会**替你决定自由文本工单里的去重动作、值映射或额外输出字段。
+- `draft-plan` 会读取字典并推断字段类型/单位/QC，给出 `key_candidates`；同时自动吸收结构化 `unit_rules`/`qc_rules`/`limits`/规则文件中的字段级规则（字段带 `RULE-AUTO`），并默认运行 `workorder_rules.py` 解析显式工单（单位、精确/主键去重、QC/LOD、行过滤、输出列、舍入/小数格式、canonical unit）。未支持或无法映射的条款必须进入 `workorder_interpretation.unresolved`；值映射/复杂派生/多行表头/sheet 等请先人工确认后写入 plan。可用 `--no-workorder` 关闭自动解释。
 - 对每个字段核对 `name`、`source`/`source_columns`、`type`、`unit`、`missing_tokens`、`qc`、`lod`、`required`、`rule_refs`。若自动字段与工单冲突，以工单/字典为准并记录依据。
 - 把工单规则编号写进字段的 `rule_refs` 和 `plan.rules`；这是逐字段核对时定位规则的依据。
 - 若 `plan_notes` 提到只看得到示例、规则文件未应用或 source 有疑点，先解决再继续。
@@ -144,7 +148,7 @@ python3 "$SKILL_DIR/scripts/science_clean.py" auto \
 - 如 `verification` 显示 `contract_fields` 缺口，或 `contract_files` 缺文件：
   - 字段：在 plan 的 `result_extra` 中用占位符填入（见 `plan_schema.md`）；引擎已自动映射的常见别名见 `result.contract_field_aliases`；
   - 文件：先把文件生成到同一输出目录，再用同样的输出名重跑 `apply`。若契约只是要求同内容的不同文件名，引擎会生成并记录 `contract_file_aliases`，但应核对映射是否语义正确。
-- 如果 `output_contract` 要求一个引擎未覆盖的特定结构，可写一个小的案例适配器读取 `/app/output/result.json`，只添加缺失字段，**不要改小报告数字**；然后重跑 `apply` 使验证覆盖。
+- 如果 `output_contract` 要求一个引擎未覆盖的特定结构，可写一个小的案例适配器读取 `/app/output/result.json`，只添加缺失字段，**不要改小报告数字**；然后重跑 `apply` 使验证覆盖。v2 已提供 `methodology`/`audit_trail`/`duplicate_records`/`unit_conversions`/`cleaned_columns`/`quality_checks` 等常用字段；仍无法派生的字段保留为 gap，不得编造。
 
 ### 6. 最终交付检查
 
@@ -164,7 +168,8 @@ python3 "$SKILL_DIR/scripts/science_clean.py" auto \
 - **检出限规则**：只有字典/规则明确给出 `lod` 才把低于阈值的数值标为缺失 `below_lod`；原始数值保留在审计。不要把无依据的 LOD 猜成某个整数或 0。
 - **区间值（1.2–1.4）或 ± 不确定度**：不会擅自取中点。数值字段遇到区间会置空并标记 `interval_not_scalar`；± 会保留中心值并标记 `uncertainty_present`，原始文本在 `audit.csv`。如果工单要求拆成上下界，先按工单另行解析，不要在不经说明的情况下把区间压成标量。
 - **小数/千分位歧义**：默认按约定启发式解析并在 flags 中记录 `decimal_separator_assumed`/`thousands_separator_assumed`；工单若规定，必须在 plan 的 `parse` 中显式设置并复核。
-- **额外软件依赖**：CSV/TSV/JSON 只需 Python 标准库；xlsx 需要 openpyxl；YAML 规则文件需要 PyYAML。缺失时如实汇报，不编造转换结果。
+- **额外软件依赖**：CSV/TSV/JSON/SQLite 只需 Python 标准库；xlsx 需要 openpyxl；YAML 规则文件需要 PyYAML。缺失时如实汇报，不编造转换结果。
+- **新版边界**：SQLite 输入默认读取用户表/首个表，可用 `source.table` 指定；多表自动用于工单明确要求合并的场景；xlsx 仍只读指定 sheet（默认首个），多行表头/合并单元格/多 sheet 自动对齐、PDF/OCR 抽取、按 metric 值分组的行级 unit/QC/LOD 规则尚未内置，遇到时在 plan/`additional_sources`/适配器中显式处理，并在 `workorder_interpretation.unresolved`/`uncertainties` 如实记录。
 
 ## 工单要求的额外分析（统计量/图表/数据库查询/统计假设）
 
@@ -183,4 +188,4 @@ python3 "$SKILL_DIR/scripts/science_clean.py" auto \
 
 ## 求解结束时的汇报格式
 
-简洁说明：`case_id`、最终状态、输入/输出行数、字段数、缺失/无效/QC/离群/重复/换算计数、验证是否通过、需要人工确认的项。所有数字从 `result.json` 读取，不要另行手算。
+简洁说明：`case_id`、最终状态、输入/输出行数、字段数、缺失/无效/QC/离群/重复/行过滤/合并表/换算计数、验证是否通过、`workorder_interpretation.unresolved`（工单未自动执行项）以及需要人工确认的项。所有数字从 `result.json` 读取，不要另行手算。

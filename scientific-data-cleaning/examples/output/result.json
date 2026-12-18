@@ -22,10 +22,12 @@
     "duplicate_rows_excluded": 1,
     "exact_duplicate_groups": 0,
     "incomplete_duplicate_key_records": 0,
-    "anomaly_screening_flagged": 3,
+    "anomaly_screening_flagged": 2,
     "cells_total": 77,
     "status_sum_ok": true,
-    "selected_fields": 7
+    "selected_fields": 7,
+    "row_filters_excluded": 0,
+    "merged_tables": 0
   },
   "quality": {
     "rows": {
@@ -230,6 +232,152 @@
       }
     ]
   },
+  "cleaned_columns": [
+    "sample_id",
+    "analyte",
+    "value_mg_L",
+    "unit",
+    "unit_original",
+    "date",
+    "note"
+  ],
+  "methodology": {
+    "approach": "deterministic dictionary/workorder-driven cleaning with per-cell audit and independent verification",
+    "plan_schema": "science-clean-plan/1",
+    "rules_file": "rules_applied.json",
+    "workorder_interpreted": false
+  },
+  "audit_trail": {
+    "audit": "audit.csv",
+    "changes": "changes.csv",
+    "raw_snapshot": "raw_snapshot.csv",
+    "record_status": "record_status.csv",
+    "rules": "rules_applied.json"
+  },
+  "unit_conversions": [
+    {
+      "field": "value_mg_L",
+      "from": "mg/L",
+      "to": "mg/L",
+      "factor": "1",
+      "offset": "0",
+      "source": "unit.factors"
+    },
+    {
+      "field": "value_mg_L",
+      "from": "µg/mL",
+      "to": "mg/L",
+      "factor": "1",
+      "offset": "0",
+      "source": "unit.factors"
+    },
+    {
+      "field": "value_mg_L",
+      "from": "µg/L",
+      "to": "mg/L",
+      "factor": "0.001",
+      "offset": "0",
+      "source": "unit.factors"
+    },
+    {
+      "field": "value_mg_L",
+      "from": "ng/mL",
+      "to": "mg/L",
+      "factor": "0.001",
+      "offset": "0",
+      "source": "unit.factors"
+    }
+  ],
+  "source_files": [
+    "raw_table.csv"
+  ],
+  "duplicate_records": [
+    {
+      "group_id": "DUPE-0001",
+      "key": [
+        "s1",
+        "glucose",
+        "mg/l",
+        "2024-01-02"
+      ],
+      "record_ids": [
+        "R00001",
+        "R00002"
+      ],
+      "keeper_id": "R00001",
+      "action": "drop",
+      "count": 2
+    }
+  ],
+  "quality_checks": [
+    {
+      "id": "rows_balance",
+      "description": "input rows = output rows + excluded rows",
+      "passed": true,
+      "detail": "11 == 10 + 1"
+    },
+    {
+      "id": "status_balance",
+      "description": "valid + missing + invalid + QC-blank equals total cells",
+      "passed": true,
+      "detail": "status sum ok=True"
+    },
+    {
+      "id": "field_status_balance",
+      "description": "every field's status counts equal the input rows",
+      "passed": true,
+      "detail": "sample_id:True; analyte:True; value_mg_L:True; unit:True; unit_original:True; date:True; note:True"
+    },
+    {
+      "id": "no_imputation",
+      "description": "all missing/invalid cells have an empty cleaned value",
+      "passed": true,
+      "detail": "source values are preserved in audit.csv and raw_snapshot.csv"
+    },
+    {
+      "id": "clean_table_rows",
+      "description": "cleaned.csv data-row count equals rows_out",
+      "passed": true,
+      "detail": "file rows=10, expected=10, header_cols=10"
+    },
+    {
+      "id": "artifact_files_exist",
+      "description": "core cleaned/audit/report artifacts exist",
+      "passed": true,
+      "detail": "all present"
+    },
+    {
+      "id": "audit_row_count",
+      "description": "audit.csv has one row per source cell",
+      "passed": true,
+      "detail": "77 rows vs expected 77"
+    },
+    {
+      "id": "change_log_rows",
+      "description": "changes.csv is populated from cell and duplicate decisions",
+      "passed": true,
+      "detail": "23 change rows"
+    },
+    {
+      "id": "contract_fields",
+      "description": "all contract-required top-level result fields are present and non-null",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "id": "quality_report_files_exist",
+      "description": "markdown and JSON quality reports exist",
+      "passed": true,
+      "detail": "both present"
+    },
+    {
+      "id": "contract_files",
+      "description": "all files declared by output_contract exist in the output directory",
+      "passed": true,
+      "detail": "cleaned.csv, audit.csv, quality_report.md, result.json"
+    }
+  ],
+  "verification_passed": true,
   "duplicates": {
     "enabled": true,
     "key": [
@@ -240,6 +388,7 @@
     ],
     "action": "drop",
     "keep": "first",
+    "exact": false,
     "groups": [
       {
         "group_id": "DUPE-0001",
@@ -268,11 +417,11 @@
       "robust_z",
       "iqr"
     ],
-    "flags": 3,
+    "flags": 2,
     "fields": {
       "value_mg_L": {
         "groups": 1,
-        "flagged": 3,
+        "flagged": 2,
         "method": "both",
         "threshold": 2.0,
         "min_n": 6,
@@ -281,7 +430,7 @@
     }
   },
   "table": {
-    "path": "D:\\deepseek 工作区\\weekly-skill\\examples\\raw_table.csv",
+    "path": "D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\raw_table.csv",
     "format": "csv",
     "encoding": "utf-8",
     "delimiter": ";",
@@ -290,7 +439,10 @@
     "source_bytes": 540,
     "source_sha256": "932d345ef00ec06538bddc70d79f2a8329ec8886756d4108c388af1d9e545b87",
     "issues": [],
-    "warnings": []
+    "warnings": [],
+    "additional_sources": null,
+    "merged_from": null,
+    "joins": null
   },
   "outputs": {
     "clean_table": {
@@ -305,28 +457,28 @@
     },
     "audit": {
       "path": "audit.csv",
-      "bytes": 9892,
-      "sha256": "260733a29bc92dbbdf2b50189ebfbcecd9e4ed32a5999371e2eba0d1434fb743"
+      "bytes": 9982,
+      "sha256": "e247c38c00944f0c910fadbd568e46fd80d95d8781f225f903f6ba73cd40da61"
     },
     "changes": {
       "path": "changes.csv",
-      "bytes": 3622,
-      "sha256": "b38996781521d1d525062beec4c17976062002a7d2ed9e710c969879059fa59d"
+      "bytes": 3658,
+      "sha256": "0e59a8b20a578a826aa5c42ff0c4882729c1a6ba141717f81626b4298601aec0"
     },
     "record_status": {
       "path": "record_status.csv",
-      "bytes": 866,
-      "sha256": "121375f7913ff9b3a1a1a00b19a176db6dac0442c7aa7f5c1d3dd2af89198bfe"
+      "bytes": 890,
+      "sha256": "9895666a62fcc0304c49663333e5a18910438c793f79b370c025bd615a6a7b9f"
     },
     "quality_report_json": {
       "path": "quality_report.json",
-      "bytes": 5555,
-      "sha256": "89cfc04c03722f5978f7078504b09580e30b8d6e8b3d61acaf3111d460365041"
+      "bytes": 5636,
+      "sha256": "ab246989cdf0898029fd45eb796b66d787068ca8b9eb67640454239f6ebac5f9"
     },
     "quality_report_md": {
       "path": "quality_report.md",
-      "bytes": 2372,
-      "sha256": "b91927fdd87a93f62b106d9343359db7b053413deefbdee1d53ead9be52b6273"
+      "bytes": 2894,
+      "sha256": "9adb7b7fcce60c088dd43836561ad907acc54525e2791672b8c8782adab295a6"
     },
     "issue_counts": {
       "path": "issue_counts.csv",
@@ -340,14 +492,14 @@
     },
     "raw_source_copy": {
       "path": "raw_source/raw_table.csv",
-      "source_path": "D:\\deepseek 工作区\\weekly-skill\\examples\\raw_table.csv",
+      "source_path": "D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\raw_table.csv",
       "sha256": "932d345ef00ec06538bddc70d79f2a8329ec8886756d4108c388af1d9e545b87",
       "bytes": 540
     },
     "run_log": {
       "path": "run.log",
-      "bytes": 909,
-      "sha256": "12fef81442802c635e1594ea617a842fb9534b54bf9159a1d45e3d0b8550cbc0"
+      "bytes": 939,
+      "sha256": "49da5dd05f71667bc18575f56f7feb0f518d26e807323d82b646da2718237a45"
     },
     "result_json": {
       "path": "result.json"
@@ -489,13 +641,16 @@
   },
   "sources": {
     "table": null,
+    "additional_tables": null,
+    "merged_from": null,
+    "joins": null,
     "raw_source": {
       "path": "raw_source/raw_table.csv",
-      "source_path": "D:\\deepseek 工作区\\weekly-skill\\examples\\raw_table.csv",
+      "source_path": "D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\raw_table.csv",
       "sha256": "932d345ef00ec06538bddc70d79f2a8329ec8886756d4108c388af1d9e545b87",
       "bytes": 540
     },
-    "case_json": "D:\\deepseek 工作区\\weekly-skill\\examples\\case.json"
+    "case_json": "D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\case.json"
   },
   "spec_warnings": [],
   "workorder": {
@@ -507,6 +662,12 @@
       "no imputation",
       "audit all changes"
     ]
+  },
+  "workorder_interpretation": null,
+  "row_filters": {
+    "applied": false,
+    "excluded": 0,
+    "rules": []
   },
   "uncertainties": [
     {
@@ -614,15 +775,15 @@
   ],
   "provenance": {
     "tool": "science_clean.py",
-    "version": "1.1.0",
-    "command": "python.exe weekly-skill\\scripts\\science_clean.py apply --case weekly-skill\\examples\\case.json --plan weekly-skill\\examples\\plan.json --out D:\\deepseek 工作区\\challenge-a0e888fa_evidence\\test_cases\\final_example_out --work D:\\deepseek 工作区\\challenge-a0e888fa_evidence\\test_cases\\final_example_work",
-    "started_at_utc": "2026-12-15T03:34:24Z",
-    "finished_at_utc": "2026-12-15T03:34:25Z",
+    "version": "2.0.0",
+    "command": "python.exe D:\\deepseek 工作区\\scientific-data-cleaning-v2\\scripts\\science_clean.py apply --case D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\case.json --plan D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\plan.json --out D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\output --work D:\\deepseek 工作区\\scientific-data-cleaning-v2\\_example_work",
+    "started_at_utc": "2026-12-18T12:15:39Z",
+    "finished_at_utc": "2026-12-18T12:15:39Z",
     "python": "3.12.10",
     "platform": "Windows-11-10.0.26200-SP0",
-    "script_sha256": "d4bf28ed27f268996d87e4afc71218bbd61cbd87575e7aaf16b87b97c96c671f",
+    "script_sha256": "3896357f80e2df8b1b16a4ec5487044506d2c0d4ce95965c543495f8913ce707",
     "plan_sha256": null,
-    "case_path": "D:\\deepseek 工作区\\weekly-skill\\examples\\case.json",
+    "case_path": "D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\case.json",
     "case_sha256": "fc534020552994d924ca05df24edbd5a05ff891445154fe522599ec1d0d83734"
   },
   "output_contract": {

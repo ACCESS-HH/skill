@@ -1,12 +1,12 @@
-record_id,source_row,included_in_clean,exclusion_reason,duplicate_groups,duplicate_status,exact_duplicate_groups,flags
-R00001,2,yes,,DUPE-0001,keeper,,duplicate_group:DUPE-0001
-R00002,3,no,duplicate_of:R00001,DUPE-0001,dropped,,duplicate_group:DUPE-0001;excluded_from_clean_table;exclusion:duplicate_of:R00001
-R00003,4,yes,,,,,required_field_missing;missing:not_detected
-R00004,5,yes,,,,,
-R00005,6,yes,,,,,required_field_missing;missing:sentinel_suspect
-R00006,7,yes,,,,,outlier_screen:robust_z|z|=5.151>threshold=2.0
-R00007,8,yes,,,,,required_field_missing;missing:empty
-R00008,9,yes,,,,,not_a_number;required_field_missing;invalid:not_a_number
-R00009,10,yes,,,,,"qc_violation:above_max:200;outlier_screen:robust_z|z|=139.917>threshold=2.0;outlier_screen:iqr|value outside [-12.768750, 24.501250]"
-R00010,11,yes,,,,,"decimal_separator_assumed:,"
-R00011,12,yes,,,,,
+record_id,source_row,source_table,included_in_clean,exclusion_reason,duplicate_groups,duplicate_status,exact_duplicate_groups,flags
+R00001,2,,yes,,DUPE-0001,keeper,,duplicate_group:DUPE-0001
+R00002,3,,no,duplicate_of:R00001,DUPE-0001,dropped,,duplicate_group:DUPE-0001;excluded_from_clean_table;exclusion:duplicate_of:R00001
+R00003,4,,yes,,,,,required_field_missing;missing:not_detected
+R00004,5,,yes,,,,,
+R00005,6,,yes,,,,,required_field_missing;missing:sentinel_suspect
+R00006,7,,yes,,,,,outlier_screen:robust_z|z|=5.151>threshold=2.0
+R00007,8,,yes,,,,,required_field_missing;missing:empty
+R00008,9,,yes,,,,,not_a_number;required_field_missing;invalid:not_a_number
+R00009,10,,yes,,,,,"qc_violation:above_max:200;outlier_screen:robust_z|z|=139.917>threshold=2.0;outlier_screen:iqr|value outside [-12.768750, 24.501250]"
+R00010,11,,yes,,,,,"decimal_separator_assumed:,"
+R00011,12,,yes,,,,,

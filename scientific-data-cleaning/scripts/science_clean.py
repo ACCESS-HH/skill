@@ -34,6 +34,7 @@ import os
 import platform
 import re
 import shutil
+import sqlite3
 import sys
 import traceback
 import unicodedata
@@ -42,9 +43,25 @@ from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Sequence
 
-VERSION = "1.1.0"
+VERSION = "2.0.0"
 PLAN_SCHEMA = "science-clean-plan/1"
 CASE_PROFILE_SCHEMA = "science-clean-profile/1"
+
+# Optional module shipped beside this script.  It interprets explicit free-text
+# workorder instructions (unit conversion, dedupe, QC, LOD, outlier flagging)
+# and is imported lazily so the engine still works if only science_clean.py is
+# copied by a harness.
+try:  # pragma: no cover - import guard is environment-dependent
+    from workorder_rules import apply_workorder_to_plan as _apply_workorder_to_plan
+    from workorder_rules import collect_workorder_texts as _collect_workorder_texts
+    from workorder_rules import interpret_workorder as _interpret_workorder
+except Exception as _wo_import_error:  # pragma: no cover
+    _apply_workorder_to_plan = None  # type: ignore[assignment]
+    _collect_workorder_texts = None  # type: ignore[assignment]
+    _interpret_workorder = None  # type: ignore[assignment]
+    _WO_IMPORT_ERROR = str(_wo_import_error)
+else:
+    _WO_IMPORT_ERROR = None
 
 # ---------------------------------------------------------------------------
 # Errors, JSON and general helpers
@@ -670,6 +687,14 @@ _DEFAULT_MISSING: dict[str, str] = {
     "bdl": "below_lod",
     "bld": "below_lod",
     "blq": "below_loq",
+    "n/d": "not_detected",
+    "n/r": "not_recorded",
+    "#n/a": "not_recorded",
+    "#div/0!": "not_detected",
+    "<dl": "below_lod",
+    "<mdl": "below_lod",
+    "<rl": "below_lod",
+    "<pql": "below_loq",
     "below detection limit": "below_lod",
     "below quantification limit": "below_loq",
     "trace": "below_lod",
@@ -710,6 +735,14 @@ def _compat_token(value: Any) -> str:
     return text.casefold().strip()
 
 
+_FOOTNOTE_SUFFIX_RE = re.compile(r"(?<=[0-9A-Za-z%)])[*†‡§¹²³⁴⁵⁶⁷⁸⁹⁰ᵃᵇᶜᵈᵉᶠᵍʰ]+$")
+
+
+def _strip_trailing_footnotes(text: str) -> str:
+    """Strip table footnote markers (ND*, <0.05†, 12.3¹) from a cell value."""
+    return _FOOTNOTE_SUFFIX_RE.sub("", text).strip()
+
+
 def classify_missing(
     value: Any,
     missing_map: Mapping[str, str] | None = None,
@@ -726,13 +759,21 @@ def classify_missing(
     # tokens, so U+2212 -999 and full-width variants are not mistaken for a
     # valid numeric value or a literal 0.
     match_text = unicodedata.normalize("NFKC", text).replace("\u2212", "-").replace("\u2013", "-").replace("\u2014", "-")
-    key = _compat_token(text)
+    # Footnote markers are layout annotations, not part of a missing code/value.
+    match_text = _strip_trailing_footnotes(match_text)
+    key = _compat_token(match_text)
     merged: dict[str, str] = {}
     if include_defaults:
         merged.update(_DEFAULT_MISSING)
+    explicit_raw = {as_text(k).strip() for k in (missing_map or {})}
     if missing_map:
         for token, reason in missing_map.items():
             merged[_compat_token(token)] = str(reason)
+    # "Na" (sodium), "Trace", "None", "Nil" can be legitimate scientific
+    # categories/IDs.  Do not let case-insensitive defaults erase them unless
+    # the case explicitly lists that exact token as missing.
+    if match_text.strip() in {"Na", "None", "Nil", "Missing"} and match_text.strip() not in explicit_raw:
+        return "value", None, text
     if key in merged:
         return "missing", merged[key], text
     # common censored notation (<0.05, <=LOD, < LOQ...) even if the numeric
@@ -763,8 +804,17 @@ def default_sentinel_map() -> dict[str, str]:
 NUMBER_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
 
 
+_SUPERSCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+_SUPERSCRIPT_DIGITS_MAP = {ord(a): b for a, b in zip("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")}
+
+
 def _normalize_numeric_unicode(text: str) -> str:
     s = normalize_text(text, collapse_ws=False)
+    # 1.2×10³ / 1.2 x 10^3 -> scientific notation before NFKC folds superscripts
+    # into ordinary trailing digits (which would turn 12.3¹ into 12.31).
+    s = re.sub(r"(?i)(?<=10)\s*([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: "^" + m.group(1).translate(_SUPERSCRIPT_DIGITS), s)
+    s = re.sub(r"(?i)\s*[x×]\s*10\s*\^\s*([+-]?\d+)", r"e\1", s)
+    s = _strip_trailing_footnotes(s)
     s = unicodedata.normalize("NFKC", s)
     s = s.replace("−", "-").replace("–", "-") if s.startswith("–") else s.replace("−", "-")
     # Common footnote markers after a number: 1.23*, 1.23†, 1.23‡
@@ -858,6 +908,11 @@ def parse_decimal(
     s = _normalize_numeric_unicode(raw)
     notes: list[str] = []
     flags: list[str] = []
+    # Approximate markers (~1.2, ≈1.2): parse the central scalar and flag that
+    # the source was explicitly approximate; original text stays in audit.
+    if s.startswith(("~", "≈")):
+        s = s[1:].strip()
+        flags.append("approximate_value_assumed")
 
     # ± / +- uncertainty: keep the central value but expose the uncertainty.
     m = re.match(
@@ -881,7 +936,7 @@ def parse_decimal(
 
     # intervals: en dash, em dash, tilde, ' to '
     interval_re = re.compile(
-        r"^([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?)\s*(?:–|—|~|to)\s*([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?)$",
+        r"^([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?)\s*(?:–|—|~|to|-)\s*([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?)$",
         re.I,
     )
     mi = interval_re.match(s)
@@ -1084,6 +1139,39 @@ _UNIT_CANON: dict[str, str] = {
     "percent": "%",
     "‰": "‰",
     "rpm": "rpm",
+    # v2.0.0 environmental/clinical/nutrition units and common spellings.
+    "ppm": "ppm",
+    "ppb": "ppb",
+    "mg/kg": "mg/kg",
+    "mg/kg-1": "mg/kg",
+    "ug/kg": "µg/kg",
+    "µg/kg": "µg/kg",
+    "μg/kg": "µg/kg",
+    "ng/kg": "ng/kg",
+    "g/kg": "g/kg",
+    "mg/g": "mg/g",
+    "ug/g": "µg/g",
+    "µg/g": "µg/g",
+    "ng/g": "ng/g",
+    "mg/100g": "mg/100g",
+    "mg/100ml": "mg/100mL",
+    "mg/100mL": "mg/100mL",
+    "ug/m3": "µg/m3",
+    "µg/m3": "µg/m3",
+    "μg/m3": "µg/m3",
+    "µg/m³": "µg/m3",
+    "mg/m3": "mg/m3",
+    "mg/m³": "mg/m3",
+    "ng/m3": "ng/m3",
+    "ng/m³": "ng/m3",
+    "m3": "m3",
+    "m³": "m3",
+    "cm3": "cm3",
+    "cm³": "cm3",
+    "mm3": "mm3",
+    "mm³": "mm3",
+    "mmhg": "mmHg",
+    "mmHg": "mmHg",
 }
 
 
@@ -1091,11 +1179,48 @@ def normalize_unit(value: Any) -> str:
     if value is None:
         return ""
     s = normalize_text(value, collapse_ws=True)
+    # NFKC folds ³/² and full-width punctuation; then keep the micro sign
+    # consistent (µ U+00B5) so table keys match.
+    s = unicodedata.normalize("NFKC", s)
     s = s.replace("μ", "µ").replace("・", "·")
+    s = s.replace("−", "-").replace("–", "-")
     s = s.replace(" / ", "/").replace("/ ", "/").replace(" /", "/")
-    # ^m / **m dimension notation
+    # mg L-1, mg·L−1, µg m−3, mg kg−1 -> slash form.
+    s = re.sub(r"(?i)^([a-zµμ]+)\s*[·/\s]\s*(l|ml|dl|kg|g|m3|m)\s*-1$", r"\1/\2", s)
+    s = re.sub(r"(?i)^([a-zµμ]+)\s*[·/\s]\s*(m3|m)\s*-3$", r"\1/\2", s)
     s = s.replace("**", "^")
     return _UNIT_CANON.get(s, s)
+
+
+_HEADER_UNIT_RE = re.compile(r"^(?P<base>.+?)\s*[\(\[]\s*(?P<unit>[^\)\]]+?)\s*[\)\]]\s*$")
+
+
+def header_base_unit(header: Any) -> tuple[str, str | None]:
+    """Split a header like 'Value (µg/mL)' or 'PM2.5 [µg/m³]' into base+unit.
+
+    Only obvious unit-looking parentheticals are treated as units; descriptive
+    parentheses (e.g. 'Value (mean ± SD)') are left intact.
+    """
+    text = normalize_text(header, collapse_ws=True)
+    m = _HEADER_UNIT_RE.match(text)
+    if not m:
+        return text, None
+    inner = m.group("unit").strip()
+    if not inner or len(inner) > 24:
+        return text, None
+    if not re.search(r"[A-Za-zµμ°%]", inner):
+        return text, None
+    # Unit-like: contains slash, micro/degree/percent, or known unit spelling;
+    # avoid descriptive phrases with several words.
+    if re.search(r"\s", inner) and not re.search(r"(?i)\b(?:as\s+\w+|per\s+\w+)\b", inner):
+        return text, None
+    try:
+        norm = normalize_unit(inner)
+    except Exception:
+        norm = inner
+    if not norm:
+        return text, None
+    return m.group("base").strip(), norm
 
 
 def lookup_unit_conversion(from_unit: Any, to_unit: Any, table: Mapping[tuple[str, str], dict[str, str]] | None = None) -> dict[str, Any] | None:
@@ -1182,12 +1307,28 @@ def parse_date_value(value: Any, day_first: bool | None = None, timezone: str | 
             return {"value": dt.date().isoformat(), "status": "value", "reason": None, "flags": ["date_order_assumed"] if "%m" in fmt or "%d" in fmt else [], "kind": "date"}
         except ValueError:
             continue
-    # Last resort: dateutil if available (it may be part of the scientific stack)
+    # Never fabricate missing date components (e.g. year-only, month-only, or
+    # time-only cells) by asking dateutil to fill in today's date.
+    if re.match(r"^\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[AaPp][Mm])?$", text):
+        return {"value": None, "status": "invalid", "reason": "time_without_date", "flags": ["date_incomplete"]}
+    if re.match(r"^\d{4}$", text) or re.match(r"^\d{4}[-/.]\d{1,2}$", text):
+        return {"value": None, "status": "invalid", "reason": "incomplete_date", "flags": ["date_incomplete"]}
+    # Common textual date formats before the permissive fallback.
+    for fmt in ("%d %b %Y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y", "%Y年%m月%d日", "%d-%b-%Y", "%d-%B-%Y"):
+        try:
+            dt = _dt.datetime.strptime(text, fmt)
+            return {"value": dt.date().isoformat(), "status": "value", "reason": None, "flags": [], "kind": "date"}
+        except ValueError:
+            pass
+    # Last resort: dateutil if available (it may be part of the scientific stack).
+    # Only accept complete dates here; parse ambiguities are flagged.
     try:
         from dateutil import parser as dateutil_parser  # type: ignore
 
         dt = dateutil_parser.parse(text, dayfirst=bool(day_first) if day_first is not None else False)
-        return {"value": dt.date().isoformat() if dt.hour == dt.minute == dt.second == 0 else dt.isoformat(), "status": "value", "reason": None, "flags": ["dateutil_parsed"], "kind": "date" if dt.hour == dt.minute == dt.second == 0 else "datetime"}
+        if dt.hour == dt.minute == dt.second == 0:
+            return {"value": dt.date().isoformat(), "status": "value", "reason": None, "flags": ["dateutil_parsed"], "kind": "date"}
+        return {"value": dt.isoformat(), "status": "value", "reason": None, "flags": ["dateutil_parsed"], "kind": "datetime"}
     except Exception:
         return {"value": None, "status": "invalid", "reason": "unparseable_date", "flags": ["date_invalid"]}
 
@@ -1200,7 +1341,57 @@ def _is_date_only(text: str) -> bool:
 # Table loading
 # ---------------------------------------------------------------------------
 
-_TABULAR_SUFFIXES = {".csv", ".tsv", ".txt", ".tab", ".psv", ".json", ".xlsx", ".xlsm"}
+_TABULAR_SUFFIXES = {".csv", ".tsv", ".txt", ".tab", ".psv", ".json", ".xlsx", ".xlsm", ".sqlite", ".sqlite3", ".db"}
+
+
+def _sqlite_tables(path: Path) -> list[str]:
+    try:
+        con = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    except Exception:
+        try:
+            con = sqlite3.connect(str(path))
+        except Exception:
+            return []
+    try:
+        rows = con.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
+        return [str(r[0]) for r in rows]
+    except Exception:
+        return []
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
+
+
+def _sqlite_matrix(path: Path, table: str | None = None, query: str | None = None) -> list[list[Any]]:
+    tables = _sqlite_tables(path)
+    if not tables and not query:
+        return []
+    try:
+        con = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    except Exception:
+        con = sqlite3.connect(str(path))
+    try:
+        if query:
+            sql = str(query)
+            if not re.match(r"(?is)^\s*(?:select|with|pragma)\b", sql):
+                raise CleanError("sqlite source query must be a read-only SELECT/WITH/PRAGMA statement")
+            cur = con.execute(sql)
+        else:
+            tbl = table or tables[0]
+            if tbl not in tables:
+                raise CleanError(f"sqlite table not found: {tbl!r}; available: {tables}")
+            quoted = '"' + tbl.replace('"', '""') + '"'
+            cur = con.execute(f"SELECT * FROM {quoted}")
+        headers = [d[0] for d in (cur.description or [])]
+        rows = [["" if v is None else str(v) for v in row] for row in cur.fetchall()]
+        return [headers] + rows
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
 
 
 class LoadedTable:
@@ -1209,16 +1400,21 @@ class LoadedTable:
         self.headers_raw: list[str] = []
         self.rows: list[dict[str, str]] = []
         self.raw_rows: list[list[str]] = []
+        self.row_meta: list[dict[str, Any]] = []
         self.meta: dict[str, Any] = {}
         self.warnings: list[str] = []
         self.issues: list[dict[str, Any]] = []
         self.source_description: dict[str, Any] = {}
 
     def to_snapshot_rows(self) -> list[list[str]]:
-        headers = ["__record_index", "__source_row"] + self.headers_raw
+        has_tables = any(rm.get("source_table") for rm in self.row_meta)
+        headers = ["__record_index", "__source_row"] + (["__source_table"] if has_tables else []) + self.headers_raw
         out: list[list[str]] = [headers]
         for i, raw in enumerate(self.raw_rows, start=1):
-            out.append([str(i), str(self.meta.get("data_start_line", 2) + i - 1)] + list(raw))
+            rm = self.row_meta[i - 1] if i - 1 < len(self.row_meta) else {}
+            src_row = rm.get("source_row", self.meta.get("data_start_line", 2) + i - 1)
+            row = [str(i), str(src_row)] + ([rm.get("source_table") or ""] if has_tables else []) + list(raw)
+            out.append(row)
         return out
 
 
@@ -1255,16 +1451,50 @@ def _dedupe_headers(headers: list[str], issues: list[dict[str, Any]]) -> tuple[l
     return raw, out
 
 
-def _rows_from_matrix(matrix: list[list[Any]], header_row: int, issues: list[dict[str, Any]], source_kind: str) -> tuple[list[str], list[str], list[list[str]], int]:
+def _rows_from_matrix(matrix: list[list[Any]], header_row: int, issues: list[dict[str, Any]], source_kind: str) -> tuple[list[str], list[str], list[list[str]], int, list[int]]:
     if header_row < 0:
         raise CleanError("header_row must be >= 0")
     if header_row >= len(matrix):
         raise CleanError("header_row is beyond the end of the table")
     raw_header = [as_text(x) for x in matrix[header_row]]
     data_matrix = [[as_text(x) for x in row] for row in matrix[header_row + 1 :]]
-    # drop trailing all-empty rows
-    while data_matrix and all(c == "" for c in data_matrix[-1]):
-        data_matrix.pop()
+    # Drop all-empty rows anywhere (blank storage rows / page-break artifacts),
+    # not just trailing ones.  Keep the source row index for provenance.
+    kept_rows: list[list[str]] = []
+    kept_indices: list[int] = []
+    skipped_empty = 0
+    skipped_repeated_header = 0
+    skipped_footnote_rows = 0
+    header_norm = [normalize_text(c).casefold() for c in raw_header]
+    footnote_marker = re.compile(
+        r"(?i)^\s*(?:notes?|footnotes?|sources?|abbreviations?|definitions?|legend|ND\s*=|LOD\s*=|LOQ\s*=|"
+        r"数据来源|注[:：]?|说明[:：]?|表中|表中数值|空白|ND\s*为|检出限)"
+    )
+    for idx, row in enumerate(data_matrix):
+        if all(as_text(c).strip() == "" for c in row):
+            skipped_empty += 1
+            continue
+        if len(row) == len(raw_header) and [normalize_text(c).casefold() for c in row] == header_norm:
+            skipped_repeated_header += 1
+            continue
+        nonempty = [(j, as_text(c).strip()) for j, c in enumerate(row) if as_text(c).strip()]
+        # Clear footnote/footer rows: a leading empty key column with one text
+        # cell, or a row beginning with a note/source/abbreviation marker.
+        if nonempty and footnote_marker.match(nonempty[0][1]):
+            skipped_footnote_rows += 1
+            continue
+        if len(nonempty) == 1 and nonempty[0][0] == 0 and re.match(r"(?i)^(?:note|source|abbreviation|legend|数据来源|注[:：]?|说明[:：]?)", nonempty[0][1]):
+            skipped_footnote_rows += 1
+            continue
+        kept_rows.append(row)
+        kept_indices.append(idx)
+    data_matrix = kept_rows
+    if skipped_empty:
+        issues.append({"kind": "skipped_empty_rows", "count": skipped_empty})
+    if skipped_repeated_header:
+        issues.append({"kind": "skipped_repeated_header_rows", "count": skipped_repeated_header})
+    if skipped_footnote_rows:
+        issues.append({"kind": "skipped_footnote_rows", "count": skipped_footnote_rows})
     # Header defines columns, but ragged rows with extra cells are a fault to
     # surface.  Extend the header before de-duplicating names.
     width = max([len(raw_header)] + [len(r) for r in data_matrix]) if data_matrix else len(raw_header)
@@ -1275,7 +1505,7 @@ def _rows_from_matrix(matrix: list[list[Any]], header_row: int, issues: list[dic
     for idx, row in enumerate(data_matrix, start=1):
         if len(row) != len(headers):
             issues.append({"kind": "ragged_row" if len(row) != len(headers) else "blank_row", "record_index": idx, "row_width": len(row), "header_width": len(headers)})
-    return raw_header, headers, data_matrix, width
+    return raw_header, headers, data_matrix, width, kept_indices
 
 
 def load_table_from_source(source: Any, plan_dir: Path, case_path: Path | None, case_data: Any) -> LoadedTable:
@@ -1356,7 +1586,17 @@ def load_table_from_source(source: Any, plan_dir: Path, case_path: Path | None, 
             raise CleanError(f"source file not found: {path}")
         if not fmt:
             fmt = path.suffix.casefold().lstrip(".") or "csv"
-        if fmt in {"xlsx", "xlsm"}:
+        if fmt in {"sqlite", "sqlite3", "db"}:
+            matrix = _sqlite_matrix(path, src.get("table") or src.get("sheet"), src.get("query"))
+            if not matrix:
+                raise CleanError(f"sqlite source has no readable table/query: {path}")
+            table.meta["encoding"] = "sqlite"
+            table.meta["sqlite_tables"] = _sqlite_tables(path)
+            table.meta["sqlite_table"] = src.get("table") or (table.meta["sqlite_tables"][0] if table.meta["sqlite_tables"] else None)
+            table.meta["source_bytes"] = path.stat().st_size
+            table.meta["source_sha256"] = sha256_file(path)
+            source_label = f"{path}#{table.meta.get('sqlite_table') or 'query'}"
+        elif fmt in {"xlsx", "xlsm"}:
             matrix = _read_xlsx(path, src.get("sheet"), parse_int(src.get("header_row"), 0) or 0)
             table.meta["encoding"] = "xlsx"
             table.meta["source_bytes"] = path.stat().st_size
@@ -1397,6 +1637,29 @@ def load_table_from_source(source: Any, plan_dir: Path, case_path: Path | None, 
             raise CleanError(f"unsupported table format {fmt!r}")
 
     header_row = parse_int(src.get("header_row"), 0) or 0
+    # Conservative layout detection: published-table transcriptions often have
+    # leading blank/title rows or a one-cell title before the real header.  Only
+    # adjust when header_row was not explicitly supplied and the signal is
+    # unambiguous; record the decision in table.issues.
+    if src.get("header_row") is None and matrix:
+        first_nonempty = next((i for i, r in enumerate(matrix) if any(as_text(c).strip() for c in r)), None)
+        if first_nonempty is not None and first_nonempty > 0 and first_nonempty < 10:
+            header_row = first_nonempty
+            table.issues.append({"kind": "auto_header_row", "header_row": header_row, "reason": "skipped leading blank rows"})
+        elif first_nonempty == 0:
+            count0 = sum(1 for c in matrix[0] if as_text(c).strip())
+            first_cell = next((as_text(c).strip() for c in matrix[0] if as_text(c).strip()), "")
+            title_like = bool(re.match(r"^(?:supplementary\s+)?(?:table|表|figure|图)\s*[\dA-Za-z一二三四五六七八九十]", first_cell, flags=re.I))
+            if count0 <= 1 or title_like:
+                for j in range(1, min(len(matrix), 10)):
+                    if sum(1 for c in matrix[j] if as_text(c).strip()) >= 2:
+                        header_row = j
+                        table.issues.append({"kind": "auto_header_row", "header_row": header_row, "reason": "skipped one-cell/title row before header"})
+                        break
+    if src.get("header_row") is None and header_row > 0:
+        leading_empty = sum(1 for row in matrix[:header_row] if all(not as_text(c).strip() for c in row))
+        if leading_empty:
+            table.issues.append({"kind": "skipped_empty_rows", "count": leading_empty})
     # JSON matrix may already have a header row.
     if src.get("header") is False and isinstance(src.get("records"), list):
         # handled below via explicit rows
@@ -1409,7 +1672,7 @@ def load_table_from_source(source: Any, plan_dir: Path, case_path: Path | None, 
 
     if not matrix:
         raise CleanError("the table is empty (no header row found)")
-    raw_header, headers, data_rows, width = _rows_from_matrix(matrix, header_row, table.issues, kind)
+    raw_header, headers, data_rows, width, row_indices = _rows_from_matrix(matrix, header_row, table.issues, kind)
     table.headers_raw = raw_header
     table.columns = headers
     table.raw_rows = data_rows
@@ -1425,8 +1688,13 @@ def load_table_from_source(source: Any, plan_dir: Path, case_path: Path | None, 
             "n_rows": len(table.rows),
             "n_columns": len(table.columns),
             "data_start_line": int(table.meta.get("skipped_lines", 0)) + header_row + 2,
+            "data_row_indices": row_indices,
         }
     )
+    table.row_meta = [
+        {"source_table": None, "source_row": table.meta.get("data_start_line", 2) + (row_indices[i] if i < len(row_indices) else i)}
+        for i in range(len(table.rows))
+    ]
     return table
 
 
@@ -1694,8 +1962,12 @@ def load_dictionary_spec(spec: Any, plan_dir: Path, case_data: Any, case_path: P
 def dictionary_to_field_specs(dict_records: list[dict[str, Any]], table_columns: list[str]) -> list[dict[str, Any]]:
     lookup = {normalize_key_text(c, casefold=True): c for c in table_columns}
     loose_lookup: dict[str, list[str]] = defaultdict(list)
+    header_base_lookup: dict[str, list[tuple[str, str | None]]] = defaultdict(list)
     for c in table_columns:
         loose_lookup[loose_key(c)].append(c)
+        base, unit = header_base_unit(c)
+        if unit:
+            header_base_lookup[loose_key(base)].append((c, unit))
     specs: list[dict[str, Any]] = []
     for rec in dict_records:
         source = rec.get("source") or rec.get("name")
@@ -1705,6 +1977,7 @@ def dictionary_to_field_specs(dict_records: list[dict[str, Any]], table_columns:
             source_cols = [as_text(source)] if source is not None else []
         # Use the actual table header spelling when case/space variants match.
         resolved: list[str] = []
+        header_unit: str | None = None
         for col in source_cols:
             if col in table_columns:
                 resolved.append(col)
@@ -1712,10 +1985,19 @@ def dictionary_to_field_specs(dict_records: list[dict[str, Any]], table_columns:
                 resolved.append(lookup[normalize_key_text(col, casefold=True)])
             elif len(loose_lookup.get(loose_key(col), [])) == 1:
                 resolved.append(loose_lookup[loose_key(col)][0])
+            elif len(header_base_lookup.get(loose_key(col), [])) == 1:
+                hdr, unit = header_base_lookup[loose_key(col)][0]
+                resolved.append(hdr)
+                header_unit = header_unit or unit
             else:
                 resolved.append(col)
-        if not resolved and rec.get("name") in lookup:
-            resolved = [lookup[normalize_key_text(rec["name"], casefold=True)]]
+        if not resolved:
+            if rec.get("name") in lookup:
+                resolved = [lookup[normalize_key_text(rec["name"], casefold=True)]]
+            elif len(header_base_lookup.get(loose_key(rec.get("name")), [])) == 1:
+                hdr, unit = header_base_lookup[loose_key(rec.get("name"))][0]
+                resolved = [hdr]
+                header_unit = header_unit or unit
         spec: dict[str, Any] = {
             "name": normalize_text(rec.get("name") or (resolved[0] if resolved else "field")),
             "source": resolved if len(resolved) > 1 else (resolved[0] if resolved else None),
@@ -1725,10 +2007,15 @@ def dictionary_to_field_specs(dict_records: list[dict[str, Any]], table_columns:
             spec["role"] = rec["role"]
         if rec.get("unit") is not None:
             spec["unit_source"] = as_text(rec["unit"])
+        elif header_unit:
+            spec["unit_source"] = header_unit
+            spec.setdefault("rule_refs", []).append("HEADER-UNIT")
         if rec.get("target_unit"):
             spec["unit"] = {"to": as_text(rec["target_unit"])}
             if rec.get("unit"):
                 spec["unit"]["from"] = as_text(rec["unit"])
+            elif header_unit:
+                spec["unit"]["from"] = as_text(header_unit)
         if rec.get("description"):
             spec["description"] = as_text(rec["description"])
         if rec.get("missing_codes") is not None:
@@ -1767,12 +2054,16 @@ _RULE_FIELD_ID_KEYS = (
     "metric",
     "variable",
     "parameter",
+    "param",
     "analyte",
+    "pollutant",
+    "substance",
+    "indicator",
     "field_name",
     "column_name",
     "metric_name",
 )
-_RULE_FIELD_LIST_KEYS = ("fields", "columns", "metrics", "applies_to", "variables", "parameters", "analytes")
+_RULE_FIELD_LIST_KEYS = ("fields", "columns", "metrics", "applies_to", "variables", "parameters", "params", "analytes", "pollutants", "substances", "indicators")
 _RULE_NODE_KEY_RE = re.compile(
     r"(?:units?|qc|quality|metrics?|fields?|columns?|missing|detection|lods?|loqs?|limits?|thresholds?|conversions?|constraints?|rules?|checks?|variables?|parameters?)"
     r"(?:[_\- ]?(?:rules?|conversions?|checks?|constraints?|limits?|thresholds?|maps?|values?|specs?))?$"
@@ -1858,7 +2149,7 @@ def _normalize_rule_record(rec: Mapping[str, Any]) -> dict[str, Any] | None:
         if isinstance(nested, Mapping):
             for key, value in nested.items():
                 merged.setdefault(key, value)
-    for range_key in ("range", "bounds"):
+    for range_key in ("range", "bounds", "valid_range", "qc_range", "acceptable_range"):
         value = rec.get(range_key)
         if isinstance(value, (list, tuple)) and len(value) == 2:
             merged.setdefault("min", value[0])
@@ -1883,12 +2174,13 @@ def _normalize_rule_record(rec: Mapping[str, Any]) -> dict[str, Any] | None:
         pass
 
     qc_map = {
-        "min": ("min", "minimum", "lower", "lower_bound", "min_value", "lo", "qc_min", "valid_min", "range_min"),
-        "max": ("max", "maximum", "upper", "upper_bound", "max_value", "hi", "qc_max", "valid_max", "range_max"),
+        "min": ("min", "minimum", "lower", "lower_bound", "lower_limit", "min_value", "min_limit", "lo", "qc_min", "valid_min", "range_min"),
+        "max": ("max", "maximum", "upper", "upper_bound", "upper_limit", "max_value", "max_limit", "hi", "qc_max", "valid_max", "range_max"),
         "allowed": ("allowed", "allowed_values", "enum", "categories", "valid_values"),
         "required": ("required", "mandatory"),
         "on_violation": ("on_violation", "policy", "violation_action", "action"),
         "inclusive": ("inclusive",),
+        "unit": ("qc_unit", "bound_unit", "limit_unit", "unit"),
     }
     for target_key, aliases in qc_map.items():
         value = _first_rule_value(merged, aliases)
@@ -2043,8 +2335,14 @@ def _apply_rule_metadata_to_specs(
         for candidate in [spec.get("name")] + list(spec.get("source") if isinstance(spec.get("source"), (list, tuple)) else [spec.get("source")]):
             if candidate is not None and as_text(candidate).strip():
                 known_fields.add(loose_key(candidate))
+                base, _unit = header_base_unit(candidate)
+                if base != as_text(candidate):
+                    known_fields.add(loose_key(base))
     for col in table_columns:
         known_fields.add(loose_key(col))
+        base, _unit = header_base_unit(col)
+        if base != as_text(col):
+            known_fields.add(loose_key(base))
 
     entries: list[tuple[str | None, dict[str, Any]]] = []
     for _path, value, hint in _iter_rule_nodes(case_data):
@@ -2065,7 +2363,15 @@ def _apply_rule_metadata_to_specs(
         for candidate in [spec.get("name")] + list(spec.get("source") if isinstance(spec.get("source"), (list, tuple)) else [spec.get("source")]):
             if candidate is not None and as_text(candidate).strip():
                 index.setdefault(loose_key(candidate), spec)
-    col_index = {loose_key(c): c for c in table_columns}
+                base, _unit = header_base_unit(candidate)
+                if base != as_text(candidate):
+                    index.setdefault(loose_key(base), spec)
+    col_index: dict[str, str] = {}
+    for c in table_columns:
+        col_index[loose_key(c)] = c
+        base, _unit = header_base_unit(c)
+        if base != as_text(c):
+            col_index.setdefault(loose_key(base), c)
 
     def apply_to_spec(spec: dict[str, Any], meta: Mapping[str, Any]) -> None:
         changed = False
@@ -2094,7 +2400,7 @@ def _apply_rule_metadata_to_specs(
             if unit_obj:
                 spec["unit"] = unit_obj
         qc = dict(spec.get("qc") or {}) if isinstance(spec.get("qc"), Mapping) else {}
-        for qc_key in ("min", "max", "allowed", "required", "on_violation", "inclusive"):
+        for qc_key in ("min", "max", "allowed", "required", "on_violation", "inclusive", "unit"):
             if meta.get(qc_key) is not None:
                 qc[qc_key] = meta[qc_key]
                 changed = True
@@ -2138,7 +2444,12 @@ def _apply_rule_metadata_to_specs(
             key = loose_key(col)
             spec = extra_specs.get(key)
             if spec is None:
-                spec = {"name": col, "source": col, "type": auto_safe_type(case_data, col)}
+                base, hdr_unit = header_base_unit(col)
+                out_name = as_text(field_name) if as_text(field_name).strip() else col
+                spec = {"name": out_name, "source": col, "type": auto_safe_type(case_data, out_name)}
+                if hdr_unit:
+                    spec["unit_source"] = hdr_unit
+                    spec.setdefault("rule_refs", []).append("HEADER-UNIT")
                 extra_specs[key] = spec
                 index[key] = spec
         apply_to_spec(spec, meta)
@@ -2183,16 +2494,30 @@ def infer_column_type(rows: list[dict[str, str]], column: str, name: str = "", d
     name_low = normalize_text(name).casefold()
     if re.search(r"(^|[_ -])(unit|units|uom)([_ -]|$)", name_low) or name_low in {"unit", "units"} or "单位" in name_low:
         return "unit"
+    # Identifiers/codes are strings even when they look numeric: sample IDs such
+    # as 001/010 must keep leading zeros and must not collapse to 1/10.
+    if re.search(r"(^|[_ -])(id|ids|code|codes|sample|samples|subject|participant|specimen|record|batch|key)([_ -]|$)", name_low) or name_low.endswith("id") or any(w in name_low for w in ("编号", "样本号", "样品号")):
+        return "string"
+    miss_tokens = default_missing_map()
+    sent_tokens = default_sentinel_map()
     numeric = 0
     dates = 0
+    nonmissing = 0
     for s in samples:
+        clean_s = _strip_trailing_footnotes(normalize_text(s))
+        key = _compat_token(clean_s)
+        if key in miss_tokens or key in sent_tokens or _CENSORED_RE.match(clean_s) or re.match(r"^\s*[<>≤≥]\s*(?:lod|loq|bdl|blq|dl|mdl|rl|pql)\s*$", clean_s, re.I):
+            continue
+        nonmissing += 1
         if parse_decimal(s)["value"] is not None:
             numeric += 1
         if parse_date_value(s, day_first=None)["status"] == "value":
             dates += 1
-    if numeric / len(samples) >= 0.60:
+    if nonmissing == 0:
+        return "string"
+    if numeric / nonmissing >= 0.80:
         return "number"
-    if dates / len(samples) >= 0.80 and re.search(r"date|time|日期|时间", name_low):
+    if dates / nonmissing >= 0.80 and re.search(r"date|time|日期|时间", name_low):
         return "date"
     return "string"
 
@@ -2208,6 +2533,10 @@ def make_auto_field_spec(rows: list[dict[str, str]], column: str, plan: Mapping[
     }
     if isinstance(plan.get("missing_tokens"), Mapping):
         spec["missing_tokens"] = dict(plan["missing_tokens"])
+    base, header_unit = header_base_unit(column)
+    if header_unit:
+        spec["unit_source"] = header_unit
+        spec["role"] = spec.get("role") or "metric"
     if typ in {"number", "integer"}:
         spec["qc"] = {"on_violation": "keep"}
     return spec
@@ -2230,6 +2559,8 @@ def normalize_qc_spec(raw: Any) -> dict[str, Any]:
         out["inclusive"] = parse_bool(qc["inclusive"], True)
     if qc.get("reason"):
         out["reason"] = as_text(qc["reason"])
+    if qc.get("unit") is not None and as_text(qc.get("unit")).strip():
+        out["unit"] = normalize_unit(qc["unit"])
     if out["on_violation"] not in {"keep", "blank", "cap"}:
         raise CleanError(f"qc.on_violation must be keep|blank|cap, got {out['on_violation']!r}")
     return out
@@ -2374,7 +2705,26 @@ def normalize_field_spec(raw: Any, table_columns: list[str], plan: Mapping[str, 
         spec_out["use_default_missing"] = parse_bool(spec.get("use_default_missing"), default_use_missing)
     elif m is not None:
         codes = _split_code_text(m)
-        spec_out["missing_tokens"] = {code.casefold().strip(): "missing" for code in codes}
+        # Preserve the semantic reason of known codes instead of collapsing
+        # every dictionary-listed code to "missing".  This is what separates
+        # not_detected / below_lod / not_recorded / sentinel_suspect in audit.
+        default_missing = default_missing_map()
+        default_sentinels = default_sentinel_map()
+        mapped: dict[str, str] = {}
+        for code in codes:
+            key = _compat_token(code)
+            if key in default_sentinels:
+                reason = default_sentinels[key]
+            elif key in default_missing and key not in {"", "missing", "missing value", "value missing"}:
+                reason = default_missing[key]
+            elif code.startswith("<") or code.startswith("≤"):
+                reason = "below_lod"
+            elif code.startswith(">"):
+                reason = "above_upper_limit"
+            else:
+                reason = "missing"
+            mapped[code.casefold().strip()] = reason
+        spec_out["missing_tokens"] = mapped
         spec_out["use_default_missing"] = parse_bool(spec.get("use_default_missing"), default_use_missing)
     else:
         spec_out["missing_tokens"] = {}
@@ -2706,6 +3056,19 @@ def inspect_case(case_path: Path, work_dir: Path) -> dict[str, Any]:
                 try:
                     if p.suffix.casefold() in {".xlsx", ".xlsm"}:
                         entry["kind"] = "xlsx"
+                    elif p.suffix.casefold() in {".sqlite", ".sqlite3", ".db"}:
+                        entry["kind"] = "sqlite"
+                        tables = _sqlite_tables(p)
+                        entry["sqlite_tables"] = tables
+                        if tables:
+                            try:
+                                m = _sqlite_matrix(p, tables[0])
+                                entry["header"] = [as_text(x) for x in (m[0] if m else [])]
+                                entry["rows_including_header"] = len(m) if m else 0
+                                entry["first_rows"] = m[:3]
+                                entry["sqlite_table"] = tables[0]
+                            except Exception as exc:
+                                entry["profile_error"] = str(exc)
                     elif p.suffix.casefold() == ".json":
                         entry["kind"] = "json"
                     else:
@@ -2765,12 +3128,12 @@ def choose_primary_table(
 
     for f in profile.get("files", []):
         kind = f.get("kind")
-        if kind not in {"delimited", "xlsx", "json"}:
+        if kind not in {"delimited", "xlsx", "json", "sqlite"}:
             continue
         if f.get("is_case_manifest"):
             continue
         name = Path(str(f.get("path", ""))).name.casefold()
-        score = 20.0 if kind == "delimited" else 15.0 if kind == "xlsx" else 5.0
+        score = 20.0 if kind == "delimited" else 15.0 if kind == "xlsx" else 15.0 if kind == "sqlite" else 5.0
         if f.get("referenced"):
             score += 25.0
         if f.get("explicit_reference"):
@@ -2789,7 +3152,7 @@ def choose_primary_table(
             (
                 score,
                 0 if f.get("is_example") else 1,
-                {"kind": kind if kind != "json" else "file", "path": f.get("path"), "rows": f.get("rows_including_header"), "is_example": bool(f.get("is_example"))},
+                {"kind": kind if kind != "json" else "file", "path": f.get("path"), "rows": f.get("rows_including_header"), "is_example": bool(f.get("is_example")), **({"sqlite_table": f.get("sqlite_table")} if f.get("sqlite_table") else {})},
             )
         )
 
@@ -2871,7 +3234,359 @@ def choose_dictionary(profile: Mapping[str, Any]) -> tuple[Any, str | None]:
     return None, None
 
 
-def make_draft_plan(case_path: Path, profile: Mapping[str, Any], table_choice: Mapping[str, Any] | None = None, dictionary_arg: Any = None, include_unlisted: bool = True) -> dict[str, Any]:
+# ---------------------------------------------------------------------------
+# Multi-table / cross-table alignment (v2.0.0)
+# ---------------------------------------------------------------------------
+
+_MERGE_CUE_RE = re.compile(
+    r"(?i)\bmerge\b|\bjoin\b|\bcombine\b|\bappend\b|\bconcatenat\w*|\bunion\b|\balign\b|"
+    r"across\s+tables?|multiple\s+tables?|three\s+tables?|cross[- ]?table|multi[- ]?table|"
+    r"合并|连接|拼接|跨表|多表|多张表|三张表|三个表|多个表|对齐|关联"
+)
+_KEY_LIKE_RE = re.compile(
+    r"(?i)^(?:id|.*[_ -]?id|sample|subject|participant|patient|specimen|record|key|code|"
+    r"batch|lot|date|time|timestamp|analyte|metric|parameter|indicator|site|group|visit|"
+    r"样品|样本|编号|受试者|批次|日期|时间|指标|分析物|站点|分组)$"
+)
+
+
+def _source_for_choice(choice: Mapping[str, Any]) -> dict[str, Any]:
+    if choice.get("kind") == "case_json":
+        return {"kind": "case_json", "json_path": choice.get("json_path"), "format": "json"}
+    src: dict[str, Any] = {"path": choice.get("path")}
+    if choice.get("kind") == "delimited":
+        src["encoding"] = "auto"
+    if choice.get("sheet") is not None:
+        src["sheet"] = choice.get("sheet")
+    return src
+
+
+def _merge_cue_texts(case_data: Any, profile: Mapping[str, Any], case_dir: Path) -> list[str]:
+    texts: list[str] = []
+    if _collect_workorder_texts is not None:
+        try:
+            texts.extend(b.get("text", "") for b in _collect_workorder_texts(case_data, profile, case_dir))
+        except Exception:
+            pass
+    # task.md is generic, but it is the authoritative statement that a case may
+    # require cross-table alignment.  Only used for merge detection, never for
+    # inventing cleaning actions.
+    task_path = case_dir / "task.md"
+    if task_path.exists():
+        try:
+            texts.append(task_path.read_text(encoding="utf-8-sig"))
+        except Exception:
+            pass
+    if isinstance(case_data, Mapping):
+        for key in ("task", "task_description", "instructions", "merge", "join"):
+            v = case_data.get(key)
+            if isinstance(v, str):
+                texts.append(v)
+    return texts
+
+
+def _merge_candidates(profile: Mapping[str, Any], primary_choice: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """List non-primary, non-example, non-metadata tables that may be merged."""
+    primary_path = str(primary_choice.get("path") or "")
+    primary_json = str(primary_choice.get("json_path") or "")
+    out: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add(entry: dict[str, Any]) -> None:
+        key = (entry["source"].get("path") or "", entry["source"].get("json_path") or "")
+        if key in seen:
+            return
+        if entry["source"].get("path") and primary_path and str(entry["source"].get("path")) == primary_path:
+            return
+        if entry["source"].get("json_path") and primary_json and str(entry["source"].get("json_path")) == primary_json:
+            return
+        seen.add(key)
+        out.append(entry)
+
+    for f in profile.get("files", []):
+        if f.get("kind") not in {"delimited", "xlsx", "json", "sqlite"}:
+            continue
+        if f.get("is_case_manifest") or f.get("is_example") or f.get("is_rule_file"):
+            continue
+        path = str(f.get("path") or "")
+        if not path:
+            continue
+        if f.get("is_metadata_file") and not re.search(r"(?:^|[_.\- /])meta(?:data)?(?:[_.\- /]|$)|metadata", Path(path).name.casefold()):
+            continue
+        src: dict[str, Any] = {"path": path}
+        if f.get("kind") == "delimited":
+            src["encoding"] = "auto"
+        if f.get("kind") == "sqlite" and f.get("sqlite_table"):
+            src["table"] = f.get("sqlite_table")
+        add({"id": Path(path).stem, "source": src, "rows": f.get("rows_including_header"), "header": f.get("header")})
+    for c in profile.get("json_table_candidates") or []:
+        if c.get("is_example") or c.get("is_metadata"):
+            continue
+        jp = str(c.get("path") or "")
+        if not jp:
+            continue
+        add({"id": "json_" + re.sub(r"[^A-Za-z0-9_]+", "_", jp).strip("_"), "source": {"kind": "case_json", "json_path": jp, "format": "json"}, "rows": c.get("rows"), "header": c.get("columns")})
+    return out
+
+
+def _infer_join_keys(primary_cols: Sequence[str], extra_cols: Sequence[str], dictionary_columns: Sequence[str] | None = None) -> list[str]:
+    extra_by_loose = {loose_key(c): c for c in extra_cols}
+    dict_keys = {loose_key(c) for c in (dictionary_columns or []) if as_text(c).strip()}
+    common = [c for c in primary_cols if loose_key(c) in extra_by_loose]
+    if not common:
+        return []
+    dict_common = [c for c in common if loose_key(c) in dict_keys]
+    key_like = [c for c in common if _KEY_LIKE_RE.match(str(c).strip())]
+    if dict_common:
+        return dict_common
+    if key_like:
+        return key_like
+    # A shared single column is usually the alignment key; with more columns,
+    # require a recognisable identifier/date/metric rather than joining on every
+    # coincidentally shared field.
+    return common if len(common) == 1 else []
+
+
+def _detect_additional_sources(
+    profile: Mapping[str, Any],
+    primary_choice: Mapping[str, Any],
+    primary_table: LoadedTable,
+    case_data: Any,
+    case_dir: Path,
+    dictionary_columns: Sequence[str] | None = None,
+) -> list[dict[str, Any]]:
+    candidates = _merge_candidates(profile, primary_choice)
+    if not candidates:
+        return []
+    cue_text = "\n".join(_merge_cue_texts(case_data, profile, case_dir))
+    if not _MERGE_CUE_RE.search(cue_text):
+        return []
+    primary_cols = list(primary_table.columns)
+    out: list[dict[str, Any]] = []
+    for cand in candidates:
+        try:
+            tbl = load_table_from_source(cand["source"], case_dir, case_dir / "case.json", case_data)
+        except Exception:
+            continue
+        extra_cols = list(tbl.columns)
+        if not extra_cols:
+            continue
+        extra_by_loose = {loose_key(c) for c in extra_cols}
+        p_loose = {loose_key(c) for c in primary_cols}
+        union = p_loose | extra_by_loose
+        jaccard = len(p_loose & extra_by_loose) / max(1, len(union))
+        if p_loose == extra_by_loose or jaccard >= 0.6:
+            out.append({"id": cand["id"], "source": cand["source"], "mode": "concat"})
+            continue
+        keys = _infer_join_keys(primary_cols, extra_cols, dictionary_columns)
+        if keys:
+            out.append({"id": cand["id"], "source": cand["source"], "mode": "join", "how": "left", "on": keys})
+        else:
+            # Distinct tables without an obvious key: append only if the
+            # workorder asks to combine, but make the ambiguity explicit.
+            out.append({"id": cand["id"], "source": cand["source"], "mode": "concat", "warning": "no common key inferred; concatenated as rows"})
+    return out
+
+
+def _row_key(row: Mapping[str, Any], cols: Sequence[str], casefold: bool = True) -> tuple[str, ...]:
+    return tuple(normalize_key_text(row.get(c, ""), casefold=casefold) for c in cols)
+
+
+def _merge_additional_into_table(
+    table: LoadedTable,
+    primary_source: Mapping[str, Any],
+    additional_sources: Sequence[Mapping[str, Any]],
+    plan_dir: Path,
+    case_path: Path | None,
+    case_data: Any,
+) -> LoadedTable:
+    """Load and align additional tables against the primary table in place."""
+    if not additional_sources:
+        return table
+    primary_id = Path(str(primary_source.get("path") or "primary")).stem or "primary"
+    if not table.row_meta:
+        table.row_meta = [{"source_table": primary_id, "source_row": table.meta.get("data_start_line", 2) + i} for i in range(len(table.rows))]
+    for rm in table.row_meta:
+        if not rm.get("source_table"):
+            rm["source_table"] = primary_id
+    joins: list[dict[str, Any]] = []
+    added: list[dict[str, Any]] = []
+    for spec in additional_sources:
+        if not isinstance(spec, Mapping):
+            continue
+        src = spec.get("source") if isinstance(spec.get("source"), Mapping) else spec
+        mode = str(spec.get("mode") or ("join" if spec.get("on") else "concat")).casefold()
+        tid = str(spec.get("id") or Path(str(src.get("path") or "table")).stem or "table")
+        extra = load_table_from_source(src, plan_dir, case_path, case_data)
+        added.append({"id": tid, "source": src, "mode": mode, "rows": len(extra.rows)})
+        if not extra.columns:
+            continue
+        if mode == "concat":
+            _merge_concat(table, extra, tid, spec)
+        else:
+            _merge_join(table, extra, tid, spec)
+    table.meta["additional_sources"] = added
+    table.meta["merged_from"] = [primary_id] + [a["id"] for a in added]
+    table.meta["n_rows"] = len(table.rows)
+    table.meta["n_columns"] = len(table.columns)
+    if not table.meta.get("format"):
+        table.meta["format"] = "multi"
+    return table
+
+
+def _merge_concat(table: LoadedTable, extra: LoadedTable, tid: str, spec: Mapping[str, Any]) -> None:
+    # Map extra columns to existing columns by loose key; append genuinely new
+    # columns at the end.
+    mapping: dict[str, str] = {}
+    new_cols: list[str] = []
+    for c in extra.columns:
+        hit = next((p for p in table.columns if loose_key(p) == loose_key(c)), None)
+        if hit:
+            mapping[c] = hit
+        else:
+            new_name = normalize_header(c)
+            if not new_name or any(loose_key(x) == loose_key(new_name) for x in table.columns + new_cols):
+                new_name = f"{new_name or 'column'}_{tid}"
+            # Ensure uniqueness
+            base = new_name
+            n = 2
+            while any(loose_key(x) == loose_key(new_name) for x in table.columns + new_cols):
+                new_name = f"{base}_{n}"
+                n += 1
+            mapping[c] = new_name
+            new_cols.append(new_name)
+    if new_cols:
+        table.columns.extend(new_cols)
+        table.headers_raw.extend(new_cols)
+        table.raw_rows = [r + [""] * len(new_cols) for r in table.raw_rows]
+        for r in table.rows:
+            for nc in new_cols:
+                r[nc] = ""
+    for i, erow in enumerate(extra.rows):
+        row = {c: "" for c in table.columns}
+        for c, v in erow.items():
+            target = mapping.get(c)
+            if target is not None:
+                row[target] = v
+        table.rows.append(row)
+        raw = list(extra.raw_rows[i]) if i < len(extra.raw_rows) else ["", ""]
+        raw_by = {c: (raw[j] if j < len(raw) else "") for j, c in enumerate(extra.columns)}
+        table.raw_rows.append([raw_by.get(c, "") for c in table.columns])
+        rm = extra.row_meta[i] if i < len(extra.row_meta) else {}
+        table.row_meta.append({"source_table": tid, "source_row": rm.get("source_row")})
+
+
+def _merge_join(table: LoadedTable, extra: LoadedTable, tid: str, spec: Mapping[str, Any]) -> None:
+    on = spec.get("on")
+    if isinstance(on, Mapping):
+        left_keys = [as_text(k) for k in on.keys()]
+        right_keys = [as_text(v) for v in on.values()]
+    elif isinstance(on, (list, tuple)):
+        left_keys = [as_text(x) for x in on]
+        right_keys = []
+        extra_by_loose = {loose_key(c): c for c in extra.columns}
+        for k in left_keys:
+            right_keys.append(extra_by_loose.get(loose_key(k), k))
+    else:
+        left_keys = [as_text(on)] if on else []
+        right_keys = list(left_keys)
+    if not left_keys:
+        # fall back to concat if no usable key
+        _merge_concat(table, extra, tid, spec)
+        return
+    extra_by_loose = {loose_key(c): c for c in extra.columns}
+    right_keys = [extra_by_loose.get(loose_key(r), r) for r in right_keys]
+    left_keys = [as_text(k) for k in left_keys]
+    # Output columns: keep primary key columns; add all non-key right columns,
+    # disambiguating collisions with the table id.
+    out_cols: list[str] = []
+    right_to_out: dict[str, str] = {}
+    for rc in extra.columns:
+        if rc in right_keys and loose_key(rc) in {loose_key(lk) for lk in left_keys}:
+            continue
+        if loose_key(rc) in {loose_key(lk) for lk in left_keys}:
+            continue
+        target = normalize_header(rc) or rc
+        if any(loose_key(x) == loose_key(target) for x in table.columns + out_cols):
+            target = f"{target}_{tid}"
+            n = 2
+            base = target
+            while any(loose_key(x) == loose_key(target) for x in table.columns + out_cols):
+                target = f"{base}_{n}"
+                n += 1
+        right_to_out[rc] = target
+        out_cols.append(target)
+    if out_cols:
+        table.columns.extend(out_cols)
+        table.headers_raw.extend(out_cols)
+        for r in table.rows:
+            for c in out_cols:
+                r[c] = ""
+        table.raw_rows = [r + [""] * len(out_cols) for r in table.raw_rows]
+    # Index extra rows by normalized keys; keep first match and report duplicates.
+    index: dict[tuple[str, ...], list[int]] = defaultdict(list)
+    for i, erow in enumerate(extra.rows):
+        index[_row_key(erow, right_keys)].append(i)
+    dup_keys = [k for k, rows in index.items() if len(rows) > 1]
+    used_right: set[int] = set()
+    matched = 0
+    reverse_map = {v: k for k, v in right_to_out.items()}
+    for pi, prow in enumerate(table.rows):
+        key = _row_key(prow, left_keys)
+        hits = index.get(key) or []
+        if hits:
+            ri = hits[0]
+            used_right.add(ri)
+            matched += 1
+            erow = extra.rows[ri]
+            raw = list(extra.raw_rows[ri]) if ri < len(extra.raw_rows) else []
+            raw_by = {c: (raw[j] if j < len(raw) else "") for j, c in enumerate(extra.columns)}
+            for rc, target in right_to_out.items():
+                table.rows[pi][target] = erow.get(rc, "")
+            # Fill the right-side raw values at the new column positions.
+            for offset, target in enumerate(out_cols):
+                table.raw_rows[pi][len(table.raw_rows[pi]) - len(out_cols) + offset] = raw_by.get(reverse_map.get(target, ""), "")
+            table.row_meta[pi].setdefault("joined_tables", []).append(tid)
+        else:
+            for c in out_cols:
+                table.rows[pi][c] = ""
+    # Outer join: append unmatched right rows.
+    if str(spec.get("how") or "left").casefold() == "outer":
+        for ri, erow in enumerate(extra.rows):
+            if ri in used_right:
+                continue
+            row = {c: "" for c in table.columns}
+            for lk in left_keys:
+                row[lk] = erow.get(right_keys[left_keys.index(lk)], "")
+            for rc, target in right_to_out.items():
+                row[target] = erow.get(rc, "")
+            table.rows.append(row)
+            raw = list(extra.raw_rows[ri]) if ri < len(extra.raw_rows) else []
+            raw_by = {c: (raw[j] if j < len(raw) else "") for j, c in enumerate(extra.columns)}
+            table.raw_rows.append([raw_by.get(c, "") for c in table.columns])
+            rm = extra.row_meta[ri] if ri < len(extra.row_meta) else {}
+            table.row_meta.append({"source_table": tid, "source_row": rm.get("source_row")})
+    joins = table.meta.setdefault("joins", [])
+    joins.append({"id": tid, "on": left_keys, "right_on": right_keys, "how": str(spec.get("how") or "left"), "matched_rows": matched, "duplicate_right_keys": len(dup_keys), "right_rows": len(extra.rows)})
+    if dup_keys:
+        table.warnings.append(f"join {tid}: {len(dup_keys)} duplicate right-side key(s); first match used")
+    if matched == 0:
+        table.warnings.append(f"join {tid}: no rows matched on {left_keys}")
+
+
+def load_plan_table(plan: Mapping[str, Any], plan_dir: Path, case_path: Path | None, case_data: Any) -> LoadedTable:
+    """Load the plan's primary table and any declared additional/merge tables."""
+    table = load_table_from_source(plan.get("source"), plan_dir, case_path, case_data)
+    additional = plan.get("additional_sources")
+    if not additional and isinstance(plan.get("merge"), Mapping):
+        # Accept a compact {"merge": {"additional_sources": [...]}} spelling.
+        additional = plan["merge"].get("additional_sources") or plan["merge"].get("tables")
+    if additional:
+        _merge_additional_into_table(table, plan.get("source") or {}, additional, plan_dir, case_path, case_data)
+    return table
+
+
+def make_draft_plan(case_path: Path, profile: Mapping[str, Any], table_choice: Mapping[str, Any] | None = None, dictionary_arg: Any = None, include_unlisted: bool = True, parse_workorder: bool = True) -> dict[str, Any]:
     data = jload(case_path)
     case_id = None
     if isinstance(data, Mapping):
@@ -2885,12 +3600,18 @@ def make_draft_plan(case_path: Path, profile: Mapping[str, Any], table_choice: M
         dict_spec, dict_label = dictionary_arg, None
     dict_records = load_dictionary_spec(dict_spec, case_path.parent, data, case_path) if dict_spec else []
     dictionary_columns: list[str] = []
+    dictionary_key_columns: list[str] = []
     for rec in dict_records:
         src = rec.get("source") or rec.get("name")
+        is_key = bool(rec.get("key")) or as_text(rec.get("role")).casefold() == "key"
         if isinstance(src, (list, tuple)):
             dictionary_columns.extend(as_text(x) for x in src)
+            if is_key:
+                dictionary_key_columns.extend(as_text(x) for x in src)
         elif src is not None:
             dictionary_columns.append(as_text(src))
+            if is_key:
+                dictionary_key_columns.append(as_text(src))
     if table_choice is None:
         table_choice = choose_primary_table(profile, dictionary_columns=dictionary_columns)
     if table_choice is None:
@@ -2906,7 +3627,16 @@ def make_draft_plan(case_path: Path, profile: Mapping[str, Any], table_choice: M
         source = {"path": table_choice.get("path")}
         if table_choice.get("kind") == "delimited":
             source["encoding"] = "auto"
+        if table_choice.get("sqlite_table"):
+            source["table"] = table_choice.get("sqlite_table")
         table = load_table_from_source(source, case_path.parent, case_path, data)
+    # v2.0.0: if the case explicitly asks to merge/join/align multiple tables,
+    # discover and align them before building fields.  Without such a cue the
+    # single-table behaviour is unchanged and other candidates remain visible
+    # in inspect's profile for explicit Agent configuration.
+    additional_sources = _detect_additional_sources(profile, table_choice, table, data, case_path.parent, dictionary_key_columns)
+    if additional_sources:
+        table = _merge_additional_into_table(table, source, additional_sources, case_path.parent, case_path, data)
     dict_specs = dictionary_to_field_specs(dict_records, table.columns)
     rule_file_sources: list[tuple[Any, str]] = []
     rule_file_errors: list[str] = []
@@ -3002,6 +3732,21 @@ def make_draft_plan(case_path: Path, profile: Mapping[str, Any], table_choice: M
     }
     if dict_label:
         draft["dictionary"] = dict_spec
+    if additional_sources:
+        draft["additional_sources"] = additional_sources
+        draft["plan_notes"].append(
+            "Multiple tables were detected and aligned: "
+            + ", ".join(f"{a.get('id')}:{a.get('mode')}" + (f" on {a.get('on')}" if a.get("on") else "") for a in additional_sources)
+            + ". Review additional_sources and the table's joins metadata."
+        )
+    other_tables = _merge_candidates(profile, table_choice)
+    if other_tables and not additional_sources:
+        draft.setdefault("available_tables", [])
+        for item in other_tables:
+            draft["available_tables"].append({"id": item.get("id"), "source": item.get("source")})
+        draft["plan_notes"].append(
+            "Other candidate tables were found but no merge/join/align instruction was detected; if the case needs cross-table alignment, add them to plan.additional_sources (see plan_schema.md)."
+        )
     if table_choice.get("selection_warning"):
         draft["plan_notes"].append(str(table_choice["selection_warning"]))
     if rule_file_errors:
@@ -3034,6 +3779,26 @@ def make_draft_plan(case_path: Path, profile: Mapping[str, Any], table_choice: M
         {"id": "OUTLIER-SCREEN", "description": "Robust screening flags potential outliers; it never deletes or winsorises values.", "source": "default"},
         {"id": "RULE-AUTO", "description": "Structured per-metric unit/QC rules discovered in case.json or dictionary were merged into field specs.", "source": "case.json/dictionary"},
     ]
+    # v2.0.0: interpret explicit free-text workorder instructions (unit
+    # conversion, dedupe key/action, QC bounds, LOD, outlier flagging).  Only
+    # high-confidence matches are applied; unmatched items are reported for the
+    # Agent to resolve in plan.json.  Structured rules above remain the base.
+    if parse_workorder:
+        if _apply_workorder_to_plan is not None:
+            try:
+                interpretation = _apply_workorder_to_plan(draft, data, profile, case_path.parent, unit_table)
+                unmatched = interpretation.get("unresolved") or []
+                if unmatched:
+                    draft.setdefault("plan_notes", []).append(
+                        f"Workorder interpreter left {len(unmatched)} item(s) unresolved; review workorder_interpretation.unresolved."
+                    )
+            except Exception as exc:  # never fail a draft because optional enrichment failed
+                draft.setdefault("plan_notes", []).append(f"Workorder interpreter skipped due to error: {exc}")
+                draft["workorder_interpretation"] = {"schema_version": "science-clean-workorder/1", "error": str(exc), "unresolved": [{"kind": "parser_error", "detail": str(exc)}]}
+        else:
+            draft.setdefault("plan_notes", []).append(
+                f"Workorder interpreter unavailable ({_WO_IMPORT_ERROR}); free-text rules require manual plan edits."
+            )
     return draft
 
 
@@ -3283,6 +4048,25 @@ def _validate_qc_bounds(spec: Mapping[str, Any]) -> tuple[Decimal | None, Decima
         if p["value"] is None:
             raise CleanError(f"field {spec['name']!r}: qc.max is not numeric: {qc['max']!r}")
         hi = p["value"]
+    # A QC bound declared in a different unit (typically the source unit) must
+    # be converted to the field's target unit before comparison.
+    qc_unit = normalize_unit(qc.get("unit")) if qc.get("unit") else ""
+    unit_obj = spec.get("unit") if isinstance(spec.get("unit"), Mapping) else {}
+    target_unit = normalize_unit(unit_obj.get("to") or spec.get("unit_source") or "")
+    if qc_unit and target_unit and qc_unit != target_unit:
+        conv = lookup_unit_conversion(qc_unit, target_unit, load_unit_table_for_script())
+        if conv:
+            try:
+                from decimal import Decimal as _D
+
+                fac = _D(conv.get("factor", "1"))
+                off = _D(conv.get("offset", "0") or "0")
+                if lo is not None:
+                    lo = lo * fac + off
+                if hi is not None:
+                    hi = hi * fac + off
+            except Exception:
+                pass
     allowed = qc.get("allowed") or []
     return lo, hi, [as_text(x) for x in allowed]
 
@@ -3335,6 +4119,10 @@ def _unit_conversion_for_value(
 
     if parsed["value"] is None:
         return None, None, None
+    # Identity conversion: a row already in the target unit must not fail just
+    # because a factors map is present but does not repeat the target key.
+    if from_unit and to_unit and from_unit == to_unit:
+        return parsed["value"], None, None
     # A unit object that only declares the intended target ("to") is metadata,
     # not a conversion request.  Do not flag every valid value in that case.
     conversion_requested = bool(
@@ -3421,10 +4209,19 @@ def _check_qc(
             if (dec_value > hi) or ((not inclusive) and dec_value == hi):
                 violation = f"above_max:{hi}"
     if violation is None and allowed:
-        norm_allowed = {as_text(a).casefold() for a in allowed}
-        compare = normalize_text(text_value).casefold()
-        if compare not in norm_allowed:
-            violation = "not_in_allowed_set"
+        numeric_allowed: list[Decimal] = []
+        for a in allowed:
+            p = parse_decimal(a)
+            if p["value"] is not None:
+                numeric_allowed.append(p["value"])
+        if dec_value is not None and numeric_allowed and len(numeric_allowed) == len(allowed):
+            if dec_value not in numeric_allowed:
+                violation = "not_in_allowed_set"
+        else:
+            norm_allowed = {as_text(a).casefold() for a in allowed}
+            compare = normalize_text(text_value).casefold()
+            if compare not in norm_allowed:
+                violation = "not_in_allowed_set"
     if violation is not None:
         policy = qc.get("on_violation", "keep")
         if policy == "blank":
@@ -3606,6 +4403,8 @@ def _process_typed_cells(
                 pd = parse_date_value(cell["prelim_text"], day_first=spec.get("day_first"), timezone=spec.get("timezone"))
                 if pd["status"] == "value":
                     cleaned = as_text(pd["value"])
+                    if typ == "date" and re.match(r"^\d{4}-\d{2}-\d{2}T00:00:00$", cleaned):
+                        cleaned = cleaned[:10]
                     cell["date_kind"] = pd.get("kind")
                     for f in pd.get("flags") or []:
                         if f not in flags:
@@ -3729,10 +4528,12 @@ def _find_duplicates(
     plan: Mapping[str, Any],
 ) -> dict[str, Any]:
     dup = dict(plan.get("duplicates") or {})
-    enabled = parse_bool(dup.get("enabled"), bool(dup.get("key")))
+    enabled = parse_bool(dup.get("enabled"), bool(dup.get("key") or dup.get("exact")))
     action = as_text(dup.get("action") or "flag").casefold()
-    key_names = [as_text(k) for k in (dup.get("key") or [])]
-    if not key_names:
+    explicit_key_names = [as_text(k) for k in (dup.get("key") or [])]
+    exact_mode = bool(dup.get("exact") or dup.get("exact_duplicates")) or any(k.casefold() in {"__exact__", "__all__", "exact"} for k in explicit_key_names)
+    key_names = [k for k in explicit_key_names if k.casefold() not in {"__exact__", "__all__", "exact"}]
+    if not key_names and not (exact_mode and not explicit_key_names):
         key_names = [s["name"] for s in specs if s.get("key") or s.get("role") == "key"]
     keep = as_text(dup.get("keep") or "first").casefold()
     allow_missing = parse_bool(dup.get("allow_missing_in_key"), False)
@@ -3740,8 +4541,8 @@ def _find_duplicates(
     drop = action in {"drop", "dedupe", "remove"} and enabled
     if action not in {"flag", "drop", "dedupe", "remove", "none"}:
         raise CleanError(f"duplicates.action must be flag|drop|none, got {action!r}")
-    if drop and not key_names:
-        raise CleanError("duplicates.action='drop' requires duplicates.key (or fields flagged key/role=key)")
+    if drop and not key_names and not exact_mode:
+        raise CleanError("duplicates.action='drop' requires duplicates.key (or fields flagged key/role=key) or duplicates.exact=true")
     if drop and keep not in {"first", "last", "best"}:
         raise CleanError("duplicates.keep must be first|last|best when dropping duplicates")
     if key_names:
@@ -3822,9 +4623,32 @@ def _find_duplicates(
             continue
         eid += 1
         g = f"EXACT-{eid:04d}"
+        keeper_id: str | None = None
+        if exact_mode and drop:
+            if keep == "last":
+                keeper_id = members[-1]["record_id"]
+            else:
+                keeper_id = members[0]["record_id"]
         for m in members:
             m.setdefault("flags_row", []).append(f"exact_duplicate_candidate:{g}")
+            if exact_mode and drop:
+                m.setdefault("duplicate_groups", []).append(g)
+                m["duplicate_status"] = "keeper" if m["record_id"] == keeper_id else "dropped"
+                if m["record_id"] != keeper_id:
+                    m["included"] = False
+                    m["exclusion_reason"] = f"exact_duplicate_of:{keeper_id}"
         exact_dupe_groups.append({"group_id": g, "record_ids": [m["record_id"] for m in members], "count": len(members)})
+        if exact_mode and drop:
+            dup_groups.append(
+                {
+                    "group_id": g,
+                    "key": ["__exact__"],
+                    "record_ids": [m["record_id"] for m in members],
+                    "keeper_id": keeper_id,
+                    "action": "drop",
+                    "count": len(members),
+                }
+            )
     return {
         "enabled": enabled,
         "key": key_names,
@@ -3832,9 +4656,66 @@ def _find_duplicates(
         "keep": keep,
         "groups": dup_groups,
         "exact_groups": exact_dupe_groups,
+        "exact": exact_mode,
         "incomplete_key_records": incomplete,
         "allow_missing_in_key": allow_missing,
     }
+
+
+def _apply_row_filters(rows: list[dict[str, Any]], specs: list[dict[str, Any]], plan: Mapping[str, Any]) -> dict[str, Any]:
+    """Explicit row filters (e.g. require sample_id) applied before dedupe.
+
+    Filters only exclude rows when the workorder/plan explicitly asks; all
+    excluded rows remain in audit.csv/record_status.csv with a reason.
+    """
+    cfg = plan.get("row_filters")
+    if not isinstance(cfg, Mapping) or not cfg:
+        return {"applied": False, "excluded": 0, "rules": []}
+    field_names = {s["name"] for s in specs}
+    require_nonempty: list[str] = []
+    req = cfg.get("require_nonempty") or cfg.get("require_fields") or []
+    if isinstance(req, str):
+        req = [req]
+    for f in req:
+        name = as_text(f)
+        if name in field_names:
+            require_nonempty.append(name)
+    exclude_if = cfg.get("exclude_if") or []
+    if isinstance(exclude_if, Mapping):
+        exclude_if = [exclude_if]
+    compiled: list[tuple[str, re.Pattern[str], str]] = []
+    for rule in exclude_if:
+        if not isinstance(rule, Mapping):
+            continue
+        field = as_text(rule.get("field") or rule.get("column") or "")
+        pattern = as_text(rule.get("pattern") or rule.get("regex") or "")
+        if field not in field_names or not pattern:
+            continue
+        try:
+            compiled.append((field, re.compile(pattern, re.I), pattern))
+        except re.error:
+            continue
+    exclude_all_missing = parse_bool(cfg.get("exclude_all_missing"), False)
+    excluded = 0
+    for row in rows:
+        reason = None
+        for field in require_nonempty:
+            if as_text(row["cells"][field].get("cleaned_value", "")) == "":
+                reason = f"row_filter:require_nonempty:{field}"
+                break
+        if reason is None:
+            for field, pat, _raw in compiled:
+                if pat.search(as_text(row["cells"][field].get("cleaned_value", ""))):
+                    reason = f"row_filter:exclude_pattern:{field}"
+                    break
+        if reason is None and exclude_all_missing:
+            if all(as_text(c.get("cleaned_value", "")) == "" for c in row["cells"].values()):
+                reason = "row_filter:all_fields_missing"
+        if reason is not None:
+            row["included"] = False
+            row["exclusion_reason"] = reason
+            excluded += 1
+    return {"applied": True, "excluded": excluded, "require_nonempty": require_nonempty, "patterns": len(compiled), "exclude_all_missing": exclude_all_missing}
 
 
 def _median_decimal(values: Sequence[Decimal]) -> Decimal:
@@ -3896,7 +4777,7 @@ def _outlier_screening(rows_out: list[dict[str, Any]], specs: list[dict[str, Any
                 continue
             gtuple = tuple(as_text(row["cells"].get(g, {}).get("cleaned_value", "")) for g in group_by)
             groups[gtuple].append(row)
-        flagged = 0
+        flagged_cells: set[str] = set()
         method_notes: list[str] = []
         for gtuple, rows in groups.items():
             if len(rows) < min_n:
@@ -3912,7 +4793,7 @@ def _outlier_screening(rows_out: list[dict[str, Any]], specs: list[dict[str, Any
                     for r in rows:
                         z = abs(r["cells"][f]["decimal"] - med) / scale
                         if z > Decimal(str(threshold)):
-                            flagged += 1
+                            flagged_cells.add(r["record_id"])
                             msg = f"outlier_screen:robust_z|z|={z:.3f}>threshold={threshold}"
                             r["cells"][f].setdefault("flags", []).append(msg)
             if "iqr" in method or method in {"both"}:
@@ -3927,9 +4808,10 @@ def _outlier_screening(rows_out: list[dict[str, Any]], specs: list[dict[str, Any
                     for r in rows:
                         val = r["cells"][f]["decimal"]
                         if val < lo or val > hi:
-                            flagged += 1
+                            flagged_cells.add(r["record_id"])
                             msg = f"outlier_screen:iqr|value outside [{lo}, {hi}]"
                             r["cells"][f].setdefault("flags", []).append(msg)
+        flagged = len(flagged_cells)
         results[f] = {"groups": len(groups), "flagged": flagged, "method": method, "threshold": threshold, "min_n": min_n, "notes": method_notes}
         total_flags += flagged
     return {"enabled": True, "methods": [method] if method != "both" else ["robust_z", "iqr"], "flags": total_flags, "fields": results}
@@ -4158,15 +5040,23 @@ def materialize_contract_file_aliases(
                 source_key = "changes"
             elif "record" in name and "status" in name:
                 source_key = "record_status"
-            elif "issue" in name or "missing" in name:
+            elif "duplicate" in name or "dedup" in name or "outlier" in name or "issue" in name or "missing" in name or "summary" in name or "quality" in name:
                 source_key = "issue_counts"
+            elif "audit" in name:
+                source_key = "audit"
+            elif "change" in name:
+                source_key = "changes"
             else:
-                source_key = "clean_table"
+                # Unknown CSV semantics: do not silently rename a cleaned table
+                # copy to a quality/summary/rules file.  Leave an honest gap.
+                source_key = None
         elif suffix == ".json":
-            if "quality" in name or "report" in name:
+            if "quality" in name or "report" in name or "summary" in name or "duplicate" in name or "outlier" in name:
                 source_key = "quality_report_json"
             elif "rule" in name:
                 source_key = "rules_json"
+            elif "audit" in name:
+                source_key = "result_json"
         elif suffix in {".md", ".markdown", ".txt"}:
             if "quality" in name or "report" in name:
                 source_key = "quality_report_md"
@@ -4243,8 +5133,24 @@ def _augment_result_from_contract(result: dict[str, Any], case_data: Any, plan: 
         "outliers_flagged": "summary.outlier_flagged_cells",
         "outlier_cells": "summary.outlier_flagged_cells",
         "converted_cells": "summary.converted_cells",
+        "conversion_count": "summary.converted_cells",
+        "conversions": "summary.converted_cells",
+        "unit_conversion_count": "summary.converted_cells",
         "field_count": "summary.fields",
+        "fields_count": "summary.fields",
         "uncertainty_count": "summary.uncertainty_cells",
+        "missing_values_count": "summary.missing_cells",
+        "missing_total": "summary.missing_cells",
+        "n_missing": "summary.missing_cells",
+        "n_invalid": "summary.invalid_cells",
+        "invalid_values_count": "summary.invalid_cells",
+        "duplicate_rows_dropped": "summary.rows_excluded",
+        "duplicates_dropped": "summary.rows_excluded",
+        "rows_removed": "summary.rows_excluded",
+        "rows_dropped": "summary.rows_excluded",
+        "n_rows_removed": "summary.rows_excluded",
+        "verification_passed": "verification.passed",
+        "checks_passed": "verification.passed",
         # More common contract key spellings (all map to actual computed values).
         "row_count": "summary.rows_out",
         "n_rows": "summary.rows_out",
@@ -4331,6 +5237,42 @@ def _augment_result_from_contract(result: dict[str, Any], case_data: Any, plan: 
         "quality_report_json": "outputs.quality_report_json.path",
         "quality_report_md": "outputs.quality_report_md.path",
         "quality_report": "outputs.quality_report_json.path",
+        "quality_report_file": "outputs.quality_report_md.path",
+        "quality_report_markdown": "outputs.quality_report_md.path",
+        "data_quality_report": "outputs.quality_report_md.path",
+        "data_quality_report_path": "outputs.quality_report_md.path",
+        "cleaning_report": "outputs.quality_report_md.path",
+        "cleaning_report_path": "outputs.quality_report_md.path",
+        "report_path": "outputs.quality_report_md.path",
+        "report_file": "outputs.quality_report_md.path",
+        "cleaned_file_path": "outputs.clean_table.path",
+        "cleaned_table_file": "outputs.clean_table.path",
+        "clean_table_file": "outputs.clean_table.path",
+        "audit_log": "outputs.audit.path",
+        "audit_log_path": "outputs.audit.path",
+        "change_log": "outputs.changes.path",
+        "change_log_path": "outputs.changes.path",
+        "record_status_file": "outputs.record_status.path",
+        "issue_counts_file": "outputs.issue_counts.path",
+        "raw_source_path": "outputs.raw_source_copy.path",
+        "source_path": "table.path",
+        "case_path": "sources.case_json",
+        "missing_by_reason": "quality.missing_by_reason",
+        "per_field_quality": "quality.per_field",
+        "quality_by_field": "quality.per_field",
+        "merged_from": "table.merged_from",
+        "additional_tables": "table.additional_sources",
+        "join_details": "table.joins",
+        "output_manifest": "outputs",
+        "workorder_interpretation": "workorder_interpretation",
+        "quality_checks": "verification.checks",
+        "source_files": "source_files",
+        "cleaned_columns": "cleaned_columns",
+        "duplicate_records": "duplicate_records",
+        "unit_conversions": "unit_conversions",
+        "audit_trail": "audit_trail",
+        "methodology": "methodology",
+        "methods": "methodology",
         "audit_path": "outputs.audit.path",
         "changes_path": "outputs.changes.path",
         "record_status_path": "outputs.record_status.path",
@@ -4849,7 +5791,7 @@ def _write_markdown_report(path: Path, result: Mapping[str, Any], quality: Mappi
     lines.append("")
     lines.append("## Table integrity")
     lines.append("")
-    for k in ("source", "encoding", "delimiter", "format", "n_columns"):
+    for k in ("source", "path", "encoding", "delimiter", "format", "n_columns", "merged_from"):
         if k in result.get("table", {}):
             lines.append(f"- {k}: {result['table'].get(k)}")
     if result.get("table", {}).get("issues"):
@@ -4888,7 +5830,7 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
             plan["source"] = {"path": choice.get("path"), "encoding": "auto"}
     if plan.get("schema_version") not in (None, PLAN_SCHEMA):
         raise CleanError(f"unsupported plan schema_version {plan.get('schema_version')!r}; expected {PLAN_SCHEMA}")
-    table = load_table_from_source(plan.get("source"), plan_dir, case_path, case_data)
+    table = load_plan_table(plan, plan_dir, case_path, case_data)
     specs, spec_warnings = resolve_fields(plan, table)
     prelim = _preliminary_cells(table, specs, plan)
     _process_typed_cells(table, specs, prelim, plan, load_unit_table_for_script())
@@ -4898,10 +5840,15 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
     for i, prow in enumerate(prelim):
         rid = f"R{i + 1:05d}"
         flags_row: list[str] = []
+        rm = table.row_meta[i] if i < len(table.row_meta) else {}
+        src_row = rm.get("source_row")
+        if src_row is None:
+            src_row = table.meta.get("data_start_line", 2) + i
         rows.append(
             {
                 "record_id": rid,
-                "source_row": table.meta.get("data_start_line", 2) + i,
+                "source_row": src_row,
+                "source_table": rm.get("source_table") or "",
                 "row_index": i,
                 "cells": prow["cells"],
                 "flags_row": flags_row,
@@ -4909,7 +5856,8 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
                 "duplicate_groups": [],
             }
         )
-    dup_info = _find_duplicates(rows, specs, plan)
+    row_filter_info = _apply_row_filters(rows, specs, plan)
+    dup_info = _find_duplicates([r for r in rows if r.get("included", True)], specs, plan)
     # Only records still in the clean table screen data that will be used
     # downstream; statistical flags are never deletion decisions.
     rows_for_screen = [r for r in rows if r.get("included", True)]
@@ -4942,6 +5890,10 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
         prov_cols = [as_text(x) for x in provenance_opt]
     else:
         prov_cols = ["_record_id", "_source_row", "_flags"] if parse_bool(provenance_opt) else []
+    # When tables were aligned, expose the source table in the clean table too
+    # (only if provenance columns are enabled and not already requested).
+    if prov_cols and table.meta.get("additional_sources") and "_source_table" not in prov_cols:
+        prov_cols.append("_source_table")
     field_names = [s["name"] for s in specs]
     collision = [p for p in prov_cols if p in field_names]
     if collision:
@@ -4950,11 +5902,14 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
     summary, quality, _ = _build_summary(rows, specs, dup_info, outlier_info, table)
     rule_usage = _collect_rule_usage(rows, specs, plan, dup_info)
     summary["selected_fields"] = len(specs)
+    summary["row_filters_excluded"] = row_filter_info.get("excluded", 0)
+    summary["merged_tables"] = len(table.meta.get("additional_sources") or [])
 
     # Row-level audit/change helpers.
     audit_headers = [
         "record_id",
         "source_row",
+        "source_table",
         "included_in_clean",
         "field",
         "source_column",
@@ -4989,6 +5944,7 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
             base = [
                 row["record_id"],
                 row["source_row"],
+                row.get("source_table", ""),
                 "yes" if row.get("included", True) else "no",
                 s["name"],
                 c.get("source_column") or "",
@@ -5019,6 +5975,7 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
                 [
                     row["record_id"],
                     row["source_row"],
+                    row.get("source_table", ""),
                     "yes" if row.get("included", True) else "no",
                     "__record__",
                     "",
@@ -5043,6 +6000,7 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
     record_headers = [
         "record_id",
         "source_row",
+        "source_table",
         "included_in_clean",
         "exclusion_reason",
         "duplicate_groups",
@@ -5057,6 +6015,7 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
             [
                 row["record_id"],
                 row["source_row"],
+                row.get("source_table", ""),
                 "yes" if row.get("included", True) else "no",
                 row.get("exclusion_reason") or "",
                 ";".join(row.get("duplicate_groups") or []),
@@ -5083,6 +6042,32 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
                 raw_source_info = {"path": safe_rel(dest, out_dir), "source_path": str(src_path), "sha256": sha256_file(dest), "bytes": dest.stat().st_size}
     except Exception as exc:
         table.warnings.append(f"raw source copy failed: {exc}")
+    # Copy additional table files (when they are file-backed) for cross-table
+    # provenance; source paths and join keys are recorded in result.sources.
+    additional_raw_sources: list[dict[str, Any]] = []
+    for spec in plan.get("additional_sources") or []:
+        if not isinstance(spec, Mapping):
+            continue
+        src_obj = spec.get("source") if isinstance(spec.get("source"), Mapping) else spec
+        if not isinstance(src_obj, Mapping) or not src_obj.get("path"):
+            continue
+        sp = Path(as_text(src_obj["path"]))
+        if not sp.is_absolute():
+            sp = next((d / sp for d in [plan_dir, case_path.parent, Path.cwd()] if (d / sp).exists()), sp)
+        if not sp.exists() or not sp.is_file():
+            continue
+        try:
+            dest = ensure_dir(out_dir / "raw_source") / f"{spec.get('id') or sp.stem}__{sp.name}"
+            shutil.copy2(sp, dest)
+            additional_raw_sources.append({
+                "id": spec.get("id"),
+                "path": safe_rel(dest, out_dir),
+                "source_path": str(sp),
+                "bytes": dest.stat().st_size,
+                "sha256": sha256_file(dest),
+            })
+        except Exception as exc:
+            table.warnings.append(f"additional raw source copy failed: {exc}")
     # Clean table
     clean_headers = list(prov_cols) + field_names
     clean_rows: list[list[Any]] = []
@@ -5095,6 +6080,8 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
                 vals.append(row["record_id"])
             elif p == "_source_row":
                 vals.append(row["source_row"])
+            elif p == "_source_table":
+                vals.append(row.get("source_table", ""))
             elif p == "_flags":
                 vals.append(";".join(row.get("flags") or []))
             else:
@@ -5169,7 +6156,54 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
         "source_sha256": table.meta.get("source_sha256"),
         "issues": table.issues,
         "warnings": table.warnings,
+        "additional_sources": table.meta.get("additional_sources"),
+        "merged_from": table.meta.get("merged_from"),
+        "joins": table.meta.get("joins"),
     }
+    # Compact unit-conversion manifest for consumers that expect a top-level
+    # unit_conversions field.
+    unit_conversion_manifest: list[dict[str, Any]] = []
+    for s in specs:
+        u = s.get("unit")
+        if isinstance(u, Mapping):
+            if u.get("factors"):
+                for src_u, ent in (u.get("factors") or {}).items():
+                    if isinstance(ent, Mapping):
+                        unit_conversion_manifest.append({
+                            "field": s["name"],
+                            "from": src_u,
+                            "to": ent.get("to") or u.get("to"),
+                            "factor": ent.get("factor"),
+                            "offset": ent.get("offset", "0"),
+                            "source": u.get("source") or "unit.factors",
+                        })
+            elif u.get("from_column"):
+                unit_conversion_manifest.append({
+                    "field": s["name"],
+                    "from_column": u.get("from_column"),
+                    "to": u.get("to"),
+                    "factor": u.get("factor"),
+                    "offset": u.get("offset", "0"),
+                    "source": u.get("source") or "from_column",
+                })
+            elif u.get("from") or u.get("to"):
+                unit_conversion_manifest.append({
+                    "field": s["name"],
+                    "from": u.get("from"),
+                    "to": u.get("to"),
+                    "factor": u.get("factor", "1"),
+                    "offset": u.get("offset", "0"),
+                    "source": u.get("source") or "declared",
+                })
+    source_files = []
+    src_primary = plan.get("source") if isinstance(plan.get("source"), Mapping) else {}
+    if src_primary.get("path"):
+        source_files.append(src_primary["path"])
+    for a in plan.get("additional_sources") or []:
+        if isinstance(a, Mapping):
+            s_obj = a.get("source") if isinstance(a.get("source"), Mapping) else a
+            if s_obj.get("path"):
+                source_files.append(s_obj["path"])
     # Build preliminary result (without checks) so contract/extra placeholders
     # can resolve computed values.
     result: dict[str, Any] = {
@@ -5178,11 +6212,31 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
         "status": "completed",
         "summary": summary,
         "quality": quality,
+        "cleaned_columns": field_names,
+        "methodology": {
+            "approach": "deterministic dictionary/workorder-driven cleaning with per-cell audit and independent verification",
+            "plan_schema": PLAN_SCHEMA,
+            "rules_file": out_names["rules_json"],
+            "workorder_interpreted": bool(plan.get("workorder_interpretation")),
+        },
+        "audit_trail": {
+            "audit": out_names["audit"],
+            "changes": out_names["changes"],
+            "raw_snapshot": out_names["raw_snapshot"],
+            "record_status": out_names["record_status"],
+            "rules": out_names["rules_json"],
+        },
+        "unit_conversions": unit_conversion_manifest,
+        "source_files": source_files,
+        "duplicate_records": dup_info.get("groups") or [],
+        "quality_checks": [],
+        "verification_passed": False,
         "duplicates": {
             "enabled": dup_info.get("enabled"),
             "key": dup_info.get("key"),
             "action": dup_info.get("action"),
             "keep": dup_info.get("keep"),
+            "exact": dup_info.get("exact"),
             "groups": dup_info.get("groups"),
             "exact_duplicate_groups": len(dup_info.get("exact_groups") or []),
             "exact_groups": dup_info.get("exact_groups"),
@@ -5195,9 +6249,18 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
         # final manifest replaces this with existing files and their hashes.
         "outputs": {key: {"path": name} for key, name in out_names.items()},
         "rules": rule_usage,
-        "sources": {"table": table_meta.get("source"), "raw_source": raw_source_info, "case_json": str(case_path) if case_path.exists() else None},
+        "sources": {
+            "table": table_meta.get("source"),
+            "additional_tables": table.meta.get("additional_sources"),
+            "merged_from": table.meta.get("merged_from"),
+            "joins": table.meta.get("joins"),
+            "raw_source": raw_source_info,
+            "case_json": str(case_path) if case_path.exists() else None,
+        },
         "spec_warnings": spec_warnings,
         "workorder": plan.get("workorder_summary") or plan.get("workorder"),
+        "workorder_interpretation": plan.get("workorder_interpretation"),
+        "row_filters": row_filter_info,
         # These are populated later in the run.  Seed them before contract
         # augmentation so the contract checker does not flag a field that the
         # engine always emits (only a property that is filled later).
@@ -5230,6 +6293,8 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
     result["outputs"].setdefault("run_log", {"path": "run.log"})
     if raw_source_info:
         result["outputs"].setdefault("raw_source_copy", {"path": raw_source_info.get("path")})
+    if additional_raw_sources:
+        result.setdefault("sources", {})["additional_raw_sources"] = additional_raw_sources
     if result.get("workorder") is None and isinstance(case_data, Mapping):
         for key in ("workorder", "work_order", "cleaning_workorder", "cleaning_work_order", "instructions"):
             if case_data.get(key) is not None:
@@ -5273,8 +6338,8 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
         "verification_file": out_names["verification_json"],
     }
     result["provenance"]["finished_at_utc"] = utc_now()
-    # Human-readable and machine-readable quality reports.
-    _write_markdown_report(out_dir / out_names["quality_report_md"], result, quality, quality["per_field"], uncertainties, rule_usage, checks)
+    # Build the full quality report first so the markdown includes duplicate and
+    # outlier sections; it is rewritten after final contract checks below.
     quality_full = dict(quality)
     quality_full["duplicate_groups"] = dup_info.get("groups") or []
     quality_full["exact_duplicate_groups"] = dup_info.get("exact_groups") or []
@@ -5283,6 +6348,8 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
     quality_full["warnings"] = table.warnings
     quality_full["assumptions"] = result["assumptions"]
     quality_full["rule_refs_used"] = rule_usage.get("rule_refs_used")
+    quality_full["row_filters"] = row_filter_info
+    _write_markdown_report(out_dir / out_names["quality_report_md"], result, quality_full, quality["per_field"], uncertainties, rule_usage, checks)
     jdump(quality_full, out_dir / out_names["quality_report_json"])
     qfiles_missing = [
         name for name in (out_names["quality_report_md"], out_names["quality_report_json"]) if not (out_dir / name).exists()
@@ -5332,6 +6399,11 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
         result["status"] = "partial"
     result["verification"]["passed"] = all_passed
     result["verification"]["checks"] = checks
+    result["quality_checks"] = checks
+    result["verification_passed"] = all_passed
+    # Rewrite the human-readable report now that final contract/file checks and
+    # status are known, so its numbers and status match result.json.
+    _write_markdown_report(out_dir / out_names["quality_report_md"], result, quality_full, quality["per_field"], uncertainties, rule_usage, checks)
     # Run log (part of the reproducible evidence set).
     log_lines = [
         f"science_clean.py v{VERSION} run",
@@ -5402,15 +6474,31 @@ def run_auto(
     work_dir: Path,
     table_choice: Mapping[str, Any] | None = None,
     dictionary_arg: Any = None,
+    parse_workorder: bool = True,
 ) -> dict[str, Any]:
     profile = inspect_case(case_path, work_dir)
-    plan = make_draft_plan(case_path, profile, table_choice=table_choice, dictionary_arg=dictionary_arg)
-    # Auto mode is conservative: duplicate handling is flag-only, and no unit
-    # conversion unless it was resolved from the dictionary.  The workorder has
-    # not been interpreted, so the result is explicitly partial.
-    plan["result_status"] = "partial"
-    plan.setdefault("limitations", []).append("Auto mode applied dictionary/structured rules only; workorder-specific actions may still be required.")
-    plan.setdefault("plan_notes", []).append("Auto mode: workorder was not interpreted. Read task.md and refine this plan before final submission.")
+    plan = make_draft_plan(case_path, profile, table_choice=table_choice, dictionary_arg=dictionary_arg, parse_workorder=parse_workorder)
+    interp = plan.get("workorder_interpretation") or {}
+    unresolved = interp.get("unresolved") or []
+    clauses = interp.get("clauses") or []
+    if parse_workorder and clauses and not unresolved and not interp.get("error"):
+        # The explicit workorder was interpreted; do not force partial merely
+        # because this is the one-shot path.  Verification and output_contract
+        # gaps still make the final status partial when appropriate.
+        plan.setdefault("plan_notes", []).append(
+            "Auto mode used the workorder interpreter; review workorder_interpretation for clause-level provenance."
+        )
+    else:
+        plan["result_status"] = "partial"
+        if not parse_workorder:
+            plan.setdefault("limitations", []).append("Auto mode skipped workorder interpretation; workorder-specific actions may still be required.")
+            plan.setdefault("plan_notes", []).append("Auto mode: workorder interpretation was disabled. Read task.md and refine this plan before final submission.")
+        elif not clauses:
+            plan.setdefault("limitations", []).append("Auto mode found no explicit workorder text; free-text actions may still be required.")
+            plan.setdefault("plan_notes", []).append("Auto mode: no workorder text was found. Read task.md and refine this plan before final submission.")
+        else:
+            plan.setdefault("limitations", []).append("Auto mode left unresolved workorder items; see workorder_interpretation.unresolved.")
+            plan.setdefault("plan_notes", []).append("Auto mode: some workorder items were not applied automatically; review and refine this plan before final submission.")
     if isinstance(plan.get("source"), dict):
         plan["source"].setdefault("encoding", "auto")
     return run_apply(plan, case_path, out_dir, work_dir)
@@ -5492,7 +6580,7 @@ def cmd_draft(args: argparse.Namespace) -> int:
     profile = inspect_case(case_path, work)
     table_choice = _table_choice_from_arg(args.table, case_path.parent)
     dict_arg = args.dictionary if args.dictionary else None
-    plan = make_draft_plan(case_path, profile, table_choice=table_choice, dictionary_arg=dict_arg)
+    plan = make_draft_plan(case_path, profile, table_choice=table_choice, dictionary_arg=dict_arg, parse_workorder=not getattr(args, "no_workorder", False))
     out = Path(args.out).resolve() if args.out else work / "draft_plan.json"
     jdump(plan, out)
     print(f"draft plan written: {out}")
@@ -5500,6 +6588,17 @@ def cmd_draft(args: argparse.Namespace) -> int:
     print(f"duplicate key candidates: {plan.get('duplicates', {}).get('key_candidates')}")
     auto_rule_fields = sum(1 for col in plan.get("columns", []) if "RULE-AUTO" in (col.get("rule_refs") or []))
     print(f"dictionary/rule-derived fields (RULE-AUTO): {auto_rule_fields}")
+    interp = plan.get("workorder_interpretation") or {}
+    if interp.get("clauses"):
+        print("workorder interpretation: " + json.dumps({
+            "clauses": len(interp.get("clauses") or []),
+            "unit_conversions": len(interp.get("unit_conversions") or []),
+            "dedupe": (interp.get("duplicates") or {}).get("action"),
+            "dedupe_key": (interp.get("duplicates") or {}).get("key"),
+            "qc_rules": len(interp.get("qc_rules") or []),
+            "outliers": (interp.get("outliers") or {}).get("action"),
+            "unresolved": len(interp.get("unresolved") or []),
+        }, ensure_ascii=False))
     for note in plan.get("plan_notes") or []:
         print(f"note: {note}")
     return 0
@@ -5535,10 +6634,19 @@ def cmd_auto(args: argparse.Namespace) -> int:
     out = Path(args.out).resolve()
     work = Path(args.work).resolve() if args.work else out.parent / "work"
     table_choice = _table_choice_from_arg(getattr(args, "table", None), case_path.parent)
-    result = run_auto(case_path, out, work, table_choice=table_choice, dictionary_arg=getattr(args, "dictionary", None))
+    result = run_auto(case_path, out, work, table_choice=table_choice, dictionary_arg=getattr(args, "dictionary", None), parse_workorder=not getattr(args, "no_workorder", False))
     print(f"outputs written: {out}")
     print(f"status: {result.get('status')}; rows_in={result.get('summary', {}).get('rows_in')}; rows_out={result.get('summary', {}).get('rows_out')}")
-    print("Auto mode applies parsed dictionary/structured rules; it is partial, never invents unstated workorder actions, and never imputes.")
+    interp = result.get("workorder_interpretation") or {}
+    print("Auto mode applies dictionary/structured rules and the conservative workorder interpreter; it never imputes or invents unstated actions.")
+    if interp:
+        print("workorder interpretation: " + json.dumps({
+            "clauses": len(interp.get("clauses") or []),
+            "unit_conversions": len(interp.get("unit_conversions") or []),
+            "dedupe": (interp.get("duplicates") or {}).get("action"),
+            "qc_rules": len(interp.get("qc_rules") or []),
+            "unresolved": len(interp.get("unresolved") or []),
+        }, ensure_ascii=False))
     return 0
 
 
@@ -5627,6 +6735,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--out")
     sp.add_argument("--table", help="table path relative to case dir, or case:<json_path>")
     sp.add_argument("--dictionary", help="dictionary path or case:<json_path>")
+    sp.add_argument("--no-workorder", action="store_true", help="do not interpret free-text workorder rules")
     sp.set_defaults(func=cmd_draft)
 
     sp = sub.add_parser("apply", help="execute a cleaning plan")
@@ -5642,6 +6751,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--work")
     sp.add_argument("--table", help="table path relative to case dir, or case:<json_path>")
     sp.add_argument("--dictionary", help="dictionary path or case:<json_path>")
+    sp.add_argument("--no-workorder", action="store_true", help="do not interpret free-text workorder rules (stays partial)")
     sp.set_defaults(func=cmd_auto)
 
     sp = sub.add_parser("verify", help="re-verify generated artifacts")

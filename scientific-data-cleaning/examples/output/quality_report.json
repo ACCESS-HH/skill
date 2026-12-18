@@ -225,11 +225,11 @@
       "robust_z",
       "iqr"
     ],
-    "flags": 3,
+    "flags": 2,
     "fields": {
       "value_mg_L": {
         "groups": 1,
-        "flagged": 3,
+        "flagged": 2,
         "method": "both",
         "threshold": 2.0,
         "min_n": 6,
@@ -248,5 +248,10 @@
     "W3": 3,
     "W4": 2,
     "W5": 1
+  },
+  "row_filters": {
+    "applied": false,
+    "excluded": 0,
+    "rules": []
   }
 }

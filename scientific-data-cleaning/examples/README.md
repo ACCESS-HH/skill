@@ -66,7 +66,7 @@ python3 scripts/science_clean.py verify \
 
 产物：`cleaned.csv`（10 行）、`audit.csv`（77 行 = 11×7）、`changes.csv`、`record_status.csv`、`quality_report.md/.json`、`issue_counts.csv`、`rules_applied.json`、`result.json`、`verification.json`、`raw_snapshot.csv`、`raw_source/`、`run.log`。
 
-**对照（同一合成示例，引擎的保守 `auto` 模式）**：`auto` 会读取数据字典并应用其中可直接解析的单位/QC 规则，但不会执行工单专属的行内单位换算、主键去重或派生列，只给出 `status: partial` 的安全中间结果：11 行输入/11 行输出、6 字段、0 次单位换算、0 个统计离群筛选标记、QC 标记 1 个，并缺少 `plan` 中的统一单位列。它证明了为什么不能停在“通用自动清洗”，必须读取数据字典和 workorder 后运行 `plan.json`。复跑：
+**对照（同一合成示例，v2 的 `auto` 模式）**：`auto` 现在会读取字典、结构化规则并运行显式工单解释器，自动得到与手工 plan 一致的 11→10 行、7 字段、1 次行内单位换算、3 个缺失、1 个无效、1 个 QC 越界，并补齐 canonical `unit` 列；`workorder_interpretation.unresolved` 为空，因此可为 `completed`。`auto` 的离群阈值使用保守默认（robust_z 3.5），未标出人工 plan 中由 `both/threshold=2.0` 标出的 2 个候选；自动规则不替代人工审查。复跑：
 
 ```bash
 python3 scripts/science_clean.py auto --case examples/case.json --out /tmp/example_auto_out --work /tmp/example_auto_work

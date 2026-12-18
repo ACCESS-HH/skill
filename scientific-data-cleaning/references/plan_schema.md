@@ -51,7 +51,7 @@
 | `rules` | 案例规则/工单规则元数据，见 §8。 |
 | `result_extra` | 把案例要求的额外字段填入 `result.json`，支持 `{{summary.rows_out}}` 占位符。 |
 | `result_template_path` | 存放额外结果字段的 JSON 模板（同样支持占位符）。 |
-| `result_status` | 可选 `"partial"` / `"failed"`；用于主动声明部分完成（`auto` 就使用 `partial`）。 |
+| `result_status` | 可选 `"partial"` / `"failed"`；用于主动声明部分完成。v2 的 `auto` 在工单条款全部处理、契约满足且验证通过时可 `completed`，否则自动保持 `partial`。 |
 | `limitations` | 字符串或列表，合并进 `result.json.limitations`。 |
 | `workorder_summary` | 任意 JSON，写入 `result.json.workorder`（如条款摘要、来源定位）。 |
 
@@ -92,7 +92,7 @@
 - `inspect` 的 `files`/`json_table_candidates` 会标记 `EXAMPLE`、`rule-file`、`metadata`、`explicit-ref`。**不要把 interface-example 当正式数据清洗。**
 - 数据字典可来自外部 CSV/TSV/JSON/YAML 文件或 `case.json`/`case:path` 的结构化字段。字典条目中的 `unit`、`target_unit`、`missing_codes`、`min/max`、`precision`、`lod` 等会进入草稿计划。
 - 另外支持结构化规则：`case.json` 中 `unit_rules`、`qc_rules`、`metrics/fields`、`limits/thresholds`、`workorder` 对象或列表，以及名称含 `unit_rule(s)`/`unit_conversion(s)`/`qc_rule(s)`/`limits`/`rules` 等的外部 JSON/YAML/CSV/TSV 文件。只有能匹配到已知字段名、且含明确单位/QC/缺失规则时才会合并；字段会被标记 `RULE-AUTO`。
-- 单次 `apply` 只执行一个主表；多表/跨表合并需要按案例适配器分别清洗后再显式合并，不能静默拼接。
+- v2.0.0 支持多表：`additional_sources` 是副表列表（每项 `{id, source, mode: concat|join, on, how, suffix}`）；工单/task 明确要求 merge/join 时 `draft-plan` 会自动发现并填入。同构表 concat；互补表按 `on` 主键 left join；`on` 可用 `{left_key: right_key}` 映射。合并后 audit/record_status/cleaned 带 `_source_table`，结果含 `table.joins`、`sources.merged_from` 与副本 `raw_source/`。无法推断连接键时进入 `workorder_interpretation.unresolved`。
 
 ## 2. `columns[]` 字段
 
@@ -141,7 +141,7 @@
 "unit": {"from": "µg/mL", "to": "mg/L", "factor": "1", "offset": "0"}
 ```
 
-- `from` + `to` 不写 `factor` 时，查 `references/unit_conversions.csv`（大小写敏感的常见单位别名会先规范化，如 `ug/mL`→`µg/mL`）。该表按质量/体积/物质的量等基准单位生成，当前 324 条有序换算（`µg/mL → mg/L` 为 `1`，`µg/L → mg/L` 为 `0.001`），并带少量温度偏移；找不到则保持原值并标记 `unit_conversion_unresolved`。
+- `from` + `to` 不写 `factor` 时，查 `references/unit_conversions.csv`（大小写敏感的常见单位别名会先规范化，如 `ug/mL`→`µg/mL`）。该表按质量/体积/物质的量/质量分数等基准单位生成，当前 71 个单位、718 条有序换算（`µg/mL → mg/L` 为 `1`，`µg/L → mg/L` 为 `0.001`，含 `µg/m3`、`mg/kg`、`ppm/ppb` 等），并带温度偏移；找不到则保持原值并标记 `unit_conversion_unresolved`。
 - 只提供 `to` + `factor`（不给 `from`/`from_column`）时，`factor` 被当作显式乘数（审计中从单位记为 `declared_factor`）；因子必须由工单/字典给出，不能凭空猜。
 - `from_column` 指向同一行中给出单位的列（可以是输出字段名或原始列名）。常见写法：
 
@@ -270,3 +270,28 @@ python3 scripts/science_clean.py verify --case /input/case.json --result /app/ou
 ```
 
 **结果路径速查**：`summary.rows_in`、`summary.rows_out`、`summary.missing_cells`、`summary.invalid_cells`、`summary.converted_cells`、`summary.duplicate_groups`、`summary.rows_excluded`、`summary.outlier_flagged_cells`、`quality.per_field[]`、`quality.missing_by_reason`、`outputs.<kind>.path`、`rules.action_counts`、`uncertainties[]`、`verification.checks[]`。
+
+## 11. v2.0.0 新增字段与行为
+
+### 工单解释 `workorder_interpretation`
+`draft-plan`/`auto` 默认调用 `scripts/workorder_rules.py`，从 `case.json` 的 `workorder`（字符串、列表或文件路径）、工单文件与 `task.md` 的显式条款中提取：
+
+- `unit_conversions`（字段/单位/因子；支持行内单位列→`factors`）；
+- `duplicates`（`key`、`action`、`keep`、`exact`）；
+- `qc_rules` / `lod_rules`（含 `unit`，应用时换算到字段目标单位）；
+- `row_filters`（`require_nonempty`，如 “keep only rows with sample_id”）；运行后结果含 `row_filters` 与 `summary.row_filters_excluded`；
+- `output_columns`（限制/排序输出列并关闭 cleaned 表 provenance；未知列进 unresolved）；
+- `precision`、`format_options`（`decimal_sep`/`thousands_sep`）；
+- `missing_tokens`（可按字段 scope 设置）；
+- `outlier`（flag-only；显式统计离群删除/盖帽暂不自动执行并报告 unresolved）。
+
+每条 clause 的原文、来源与处理结果均写入 `plan.workorder_interpretation`；未处理/无法映射的进入 `unresolved`，并有 `unsupported_clause`/`unmapped_scope` 等 kind。`--no-workorder` 可关闭解释。`auto` 只有在无 unresolved、无契约 gap 且验证通过时才可能 `completed`。
+
+### 其他新增
+- `source` 支持 SQLite：`{"path":"data.sqlite","table":"measurements"}`（默认首个用户表；可用 `query` 只读 SELECT）。自动跳过标题/空行/重复表头/脚注行并在 `table.issues` 记录 `auto_header_row`、`skipped_*`。
+- `duplicates`: `"exact": true` 支持按完整清洗后行去重（`action: drop|flag`、`keep`）；键去重与 exact 模式可分别配置。
+- `additional_sources`: 见 §1；另支持 `row_filters`、`outputs.include_provenance_columns`、`outputs` 的契约别名。
+- `anomalies`: 计数现在按**唯一单元格**统计；`summary.outlier_flagged_cells == outlier_screening.flags`。统计离群仍只标记，不删除/盖帽。
+- 默认结果新增 `cleaned_columns`、`methodology`、`audit_trail`、`duplicate_records`、`unit_conversions`、`quality_checks`、`source_files`、`row_filters`、`workorder_interpretation`，并可被 `required_fields` 直接检查。
+- 严格文件别名：未知 `.csv` 不再静默复制为 `cleaned.csv`；只做语义明确的别名（如 `cleaned_data.csv`→clean、`audit_log.csv`→audit、`quality_report.csv`→issue_counts、`quality_report.md`→md）；无法映射的文件进入 `contract_file_gaps` / `partial`。
+- 尚未内置自动化：多行表头、合并单元格、多 sheet 自动合并、PDF/OCR 抽取、按 metric 值的行级 unit/QC/LOD 规则、`.xlsx` 输出、统计离群删除/盖帽。相关条款会在 unresolved/uncertainties 如实记录；不要伪造完成。

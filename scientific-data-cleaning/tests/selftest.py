@@ -280,8 +280,13 @@ def main():
         proc = run_engine("auto", "--case", example / "case.json", "--out", auto_out, "--work", auto_work)
         check(proc.returncode == 0, "example auto: exit ok")
         auto_result = load_json(auto_out / "result.json")
-        check(auto_result["status"] == "partial" and auto_result["verification"]["passed"] is True, "example auto: honest partial + verification")
-        check((auto_result["summary"]["rows_in"], auto_result["summary"]["rows_out"], auto_result["summary"]["fields"]) == (11, 11, 6), "example auto: 11 rows / 6 fields")
+        check(auto_result["status"] == "completed" and auto_result["verification"]["passed"] is True, "example auto: workorder interpreted + verification")
+        check((auto_result["summary"]["rows_in"], auto_result["summary"]["rows_out"], auto_result["summary"]["fields"]) == (11, 10, 7), "example auto: 11 -> 10 rows / 7 fields")
+        check(auto_result["summary"]["converted_cells"] == 1, "example auto: row-wise unit conversion count")
+        check(auto_result["quality"]["missing_by_reason"].get("not_detected") == 1 and auto_result["quality"]["missing_by_reason"].get("sentinel_suspect") == 1, "example auto: semantic missing reasons preserved")
+        check(auto_result["duplicates"]["key"] == ["sample_id", "analyte", "unit", "date"], "example auto: canonical workorder dedupe key")
+        auto_header = (auto_out / "cleaned.csv").read_text(encoding="utf-8-sig").splitlines()[0].split(",")
+        check("unit" in auto_header, "example auto: canonical unit column added")
 
     print(f"\nSUMMARY: {passed} passed, {failed} failed")
     return 0 if failed == 0 else 1

@@ -1,7 +1,7 @@
-science_clean.py v1.1.0 run
+science_clean.py v2.0.0 run
 case_id=SYNTHETIC-001
-plan_dir=D:\deepseek 工作区\weekly-skill\examples
-source=D:\deepseek 工作区\weekly-skill\examples\raw_table.csv
+plan_dir=D:\deepseek 工作区\scientific-data-cleaning-v2\examples
+source=D:\deepseek 工作区\scientific-data-cleaning-v2\examples\raw_table.csv
 rows_in=11 rows_out=10 fields=7
 status=completed
 verification_passed=True

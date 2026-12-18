@@ -1,24 +1,24 @@
-record_id,source_row,included_in_clean,field,source_column,original_value,preliminary_value,cleaned_value,status,missing_reason,actions,rule_ids,rule_refs,unit_from,unit_to,factor,flags,notes,source_candidates
-R00001,2,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
-R00002,3,no,sample_id,Sample ID, S1 ,S1,S1,valid,,normalize_text,TXT-NORM,W1,,,,,trim/NFC/odd-space normalisation,"[{""column"":""Sample ID"",""raw"":"" S1 ""}]"
-R00002,3,no,value_mg_L,Value,5.20,5.20,5.20,valid,,convert_unit,CONVERT-UNIT,W1;W2;W3;W5,µg/mL,mg/L,1,,µg/mL -> mg/L; factor=1; offset=0; source=unit.factors,"[{""column"":""Value"",""raw"":""5.20""}]"
-R00002,3,no,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
-R00002,3,no,unit_original,Unit,Âµg/mL,µg/mL,µg/mL,valid,,repair_encoding,ENC-REPAIR,W1;W3,,,,,attempt 1: cp1252 -> utf-8,"[{""column"":""Unit"",""raw"":""Âµg/mL""}]"
-R00003,4,yes,value_mg_L,Value,ND,ND,,missing,not_detected,classify_missing,MISSING,W1;W2;W3;W5,,mg/L,,required_field_missing;missing:not_detected,reason=not_detected,"[{""column"":""Value"",""raw"":""ND""}]"
-R00003,4,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
-R00004,5,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
-R00005,6,yes,value_mg_L,Value,-999,-999,,missing,sentinel_suspect,classify_missing,MISSING,W1;W2;W3;W5,,mg/L,,required_field_missing;missing:sentinel_suspect,reason=sentinel_suspect,"[{""column"":""Value"",""raw"":""-999""}]"
-R00005,6,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
-R00006,7,yes,value_mg_L,Value,1.23E+01,1.23E+01,12.3,valid,,parse_number,PARSE-NUMBER,W1;W2;W3;W5,,mg/L,,outlier_screen:robust_z|z|=5.151>threshold=2.0,type=number; Decimal-preserving parse,"[{""column"":""Value"",""raw"":""1.23E+01""}]"
-R00006,7,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
-R00007,8,yes,value_mg_L,Value,,,,missing,empty,,,W1;W2;W3;W5,,mg/L,,required_field_missing;missing:empty,,"[{""column"":""Value"",""raw"":""""}]"
-R00007,8,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
-R00008,9,yes,value_mg_L,Value,abc,abc,,invalid,not_a_number,,,W1;W2;W3;W5,,mg/L,,not_a_number;required_field_missing;invalid:not_a_number,,"[{""column"":""Value"",""raw"":""abc""}]"
-R00008,9,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
-R00009,10,yes,value_mg_L,Value,250.0,250.0,250.0,valid,,qc_flag,QC,W1;W2;W3;W5,,mg/L,,"qc_violation:above_max:200;outlier_screen:robust_z|z|=139.917>threshold=2.0;outlier_screen:iqr|value outside [-12.768750, 24.501250]",QC violation (above_max:200); value retained and flagged (no silent drop),"[{""column"":""Value"",""raw"":""250.0""}]"
-R00009,10,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
-R00010,11,yes,value_mg_L,Value,"1,23","1,23",1.23,valid,,parse_number,PARSE-NUMBER,W1;W2;W3;W5,,mg/L,,"decimal_separator_assumed:,",type=number; Decimal-preserving parse,"[{""column"":""Value"",""raw"":""1,23""}]"
-R00010,11,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
-R00011,12,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
-R00001,2,yes,__record__,,,,,duplicate,,duplicate,DEDUPE,,,,,duplicate_group:DUPE-0001,duplicate_group(s)=DUPE-0001; source order preserved; status=keeper,
-R00002,3,no,__record__,,,,excluded,duplicate,,duplicate,DEDUPE,,,,,duplicate_group:DUPE-0001,duplicate_group(s)=DUPE-0001; source order preserved; status=dropped; duplicate_of:R00001,
+record_id,source_row,source_table,included_in_clean,field,source_column,original_value,preliminary_value,cleaned_value,status,missing_reason,actions,rule_ids,rule_refs,unit_from,unit_to,factor,flags,notes,source_candidates
+R00001,2,,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
+R00002,3,,no,sample_id,Sample ID, S1 ,S1,S1,valid,,normalize_text,TXT-NORM,W1,,,,,trim/NFC/odd-space normalisation,"[{""column"":""Sample ID"",""raw"":"" S1 ""}]"
+R00002,3,,no,value_mg_L,Value,5.20,5.20,5.20,valid,,convert_unit,CONVERT-UNIT,W1;W2;W3;W5,µg/mL,mg/L,1,,µg/mL -> mg/L; factor=1; offset=0; source=unit.factors,"[{""column"":""Value"",""raw"":""5.20""}]"
+R00002,3,,no,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
+R00002,3,,no,unit_original,Unit,Âµg/mL,µg/mL,µg/mL,valid,,repair_encoding,ENC-REPAIR,W1;W3,,,,,attempt 1: cp1252 -> utf-8,"[{""column"":""Unit"",""raw"":""Âµg/mL""}]"
+R00003,4,,yes,value_mg_L,Value,ND,ND,,missing,not_detected,classify_missing,MISSING,W1;W2;W3;W5,,mg/L,,required_field_missing;missing:not_detected,reason=not_detected,"[{""column"":""Value"",""raw"":""ND""}]"
+R00003,4,,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
+R00004,5,,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
+R00005,6,,yes,value_mg_L,Value,-999,-999,,missing,sentinel_suspect,classify_missing,MISSING,W1;W2;W3;W5,,mg/L,,required_field_missing;missing:sentinel_suspect,reason=sentinel_suspect,"[{""column"":""Value"",""raw"":""-999""}]"
+R00005,6,,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
+R00006,7,,yes,value_mg_L,Value,1.23E+01,1.23E+01,12.3,valid,,parse_number,PARSE-NUMBER,W1;W2;W3;W5,,mg/L,,outlier_screen:robust_z|z|=5.151>threshold=2.0,type=number; Decimal-preserving parse,"[{""column"":""Value"",""raw"":""1.23E+01""}]"
+R00006,7,,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
+R00007,8,,yes,value_mg_L,Value,,,,missing,empty,,,W1;W2;W3;W5,,mg/L,,required_field_missing;missing:empty,,"[{""column"":""Value"",""raw"":""""}]"
+R00007,8,,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
+R00008,9,,yes,value_mg_L,Value,abc,abc,,invalid,not_a_number,,,W1;W2;W3;W5,,mg/L,,not_a_number;required_field_missing;invalid:not_a_number,,"[{""column"":""Value"",""raw"":""abc""}]"
+R00008,9,,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
+R00009,10,,yes,value_mg_L,Value,250.0,250.0,250.0,valid,,qc_flag,QC,W1;W2;W3;W5,,mg/L,,"qc_violation:above_max:200;outlier_screen:robust_z|z|=139.917>threshold=2.0;outlier_screen:iqr|value outside [-12.768750, 24.501250]",QC violation (above_max:200); value retained and flagged (no silent drop),"[{""column"":""Value"",""raw"":""250.0""}]"
+R00009,10,,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
+R00010,11,,yes,value_mg_L,Value,"1,23","1,23",1.23,valid,,parse_number,PARSE-NUMBER,W1;W2;W3;W5,,mg/L,,"decimal_separator_assumed:,",type=number; Decimal-preserving parse,"[{""column"":""Value"",""raw"":""1,23""}]"
+R00010,11,,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
+R00011,12,,yes,unit,,,mg/L,mg/L,valid,,derive_constant,CONST,W3,,,,,constant output field,
+R00001,2,,yes,__record__,,,,,duplicate,,duplicate,DEDUPE,,,,,duplicate_group:DUPE-0001,duplicate_group(s)=DUPE-0001; source order preserved; status=keeper,
+R00002,3,,no,__record__,,,,excluded,duplicate,,duplicate,DEDUPE,,,,,duplicate_group:DUPE-0001,duplicate_group(s)=DUPE-0001; source order preserved; status=dropped; duplicate_of:R00001,
