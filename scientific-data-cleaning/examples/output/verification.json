@@ -2,7 +2,7 @@
   "schema_version": "science-clean-verification/1",
   "case_id": "SYNTHETIC-001",
   "result_path": "result.json",
-  "result_sha256": "a8adfecc7f68642156146b439b42f5e570f6425e2fd686cd5b18c3d92c1f2a43",
+  "result_sha256": "aaef6d9c2d5121fec7fe0cde80381c9d52dc2824deca5e22cbf8875d2ee8a53b",
   "passed": true,
   "checks": [
     {
@@ -72,6 +72,6 @@
       "detail": "cleaned.csv, audit.csv, quality_report.md, result.json"
     }
   ],
-  "checked_at_utc": "2026-12-18T12:15:39Z",
-  "tool_version": "2.0.0"
+  "checked_at_utc": "2026-12-18T12:43:01Z",
+  "tool_version": "3.0.0"
 }

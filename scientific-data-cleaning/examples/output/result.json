@@ -433,6 +433,7 @@
     "path": "D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\raw_table.csv",
     "format": "csv",
     "encoding": "utf-8",
+    "sheet": null,
     "delimiter": ";",
     "n_rows": 11,
     "n_columns": 6,
@@ -477,8 +478,8 @@
     },
     "quality_report_md": {
       "path": "quality_report.md",
-      "bytes": 2894,
-      "sha256": "9adb7b7fcce60c088dd43836561ad907acc54525e2791672b8c8782adab295a6"
+      "bytes": 2908,
+      "sha256": "49f637c546dd71a61357f888e7fc8c05d41331794ad829605fae4e0eac57d5b2"
     },
     "issue_counts": {
       "path": "issue_counts.csv",
@@ -499,7 +500,7 @@
     "run_log": {
       "path": "run.log",
       "bytes": 939,
-      "sha256": "49da5dd05f71667bc18575f56f7feb0f518d26e807323d82b646da2718237a45"
+      "sha256": "b625f76dc5e08d7d628485ae8f25daebfe4be23753616e256ff5f6f11edda5ba"
     },
     "result_json": {
       "path": "result.json"
@@ -669,6 +670,7 @@
     "excluded": 0,
     "rules": []
   },
+  "row_rules": null,
   "uncertainties": [
     {
       "code": "sentinel_suspect_missing",
@@ -775,13 +777,13 @@
   ],
   "provenance": {
     "tool": "science_clean.py",
-    "version": "2.0.0",
+    "version": "3.0.0",
     "command": "python.exe D:\\deepseek 工作区\\scientific-data-cleaning-v2\\scripts\\science_clean.py apply --case D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\case.json --plan D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\plan.json --out D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\output --work D:\\deepseek 工作区\\scientific-data-cleaning-v2\\_example_work",
-    "started_at_utc": "2026-12-18T12:15:39Z",
-    "finished_at_utc": "2026-12-18T12:15:39Z",
+    "started_at_utc": "2026-12-18T12:43:01Z",
+    "finished_at_utc": "2026-12-18T12:43:01Z",
     "python": "3.12.10",
     "platform": "Windows-11-10.0.26200-SP0",
-    "script_sha256": "3896357f80e2df8b1b16a4ec5487044506d2c0d4ce95965c543495f8913ce707",
+    "script_sha256": "6dbb54c3a68f7fca4b45109934753bf1860fa000e4acc9cc4db081cb5ea75264",
     "plan_sha256": null,
     "case_path": "D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\case.json",
     "case_sha256": "fc534020552994d924ca05df24edbd5a05ff891445154fe522599ec1d0d83734"

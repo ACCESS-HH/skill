@@ -66,7 +66,7 @@ python3 scripts/science_clean.py verify \
 
 产物：`cleaned.csv`（10 行）、`audit.csv`（77 行 = 11×7）、`changes.csv`、`record_status.csv`、`quality_report.md/.json`、`issue_counts.csv`、`rules_applied.json`、`result.json`、`verification.json`、`raw_snapshot.csv`、`raw_source/`、`run.log`。
 
-**对照（同一合成示例，v2 的 `auto` 模式）**：`auto` 现在会读取字典、结构化规则并运行显式工单解释器，自动得到与手工 plan 一致的 11→10 行、7 字段、1 次行内单位换算、3 个缺失、1 个无效、1 个 QC 越界，并补齐 canonical `unit` 列；`workorder_interpretation.unresolved` 为空，因此可为 `completed`。`auto` 的离群阈值使用保守默认（robust_z 3.5），未标出人工 plan 中由 `both/threshold=2.0` 标出的 2 个候选；自动规则不替代人工审查。复跑：
+**对照（同一合成示例，v3 的 `auto` 模式）**：`auto` 现在会读取字典、结构化规则并运行显式工单解释器，自动得到与手工 plan 一致的 11→10 行、7 字段、1 次行内单位换算、3 个缺失、1 个无效、1 个 QC 越界，并补齐 canonical `unit` 列；`workorder_interpretation.unresolved` 为空，因此可为 `completed`。`auto` 的离群阈值使用保守默认（robust_z 3.5），未标出人工 plan 中由 `both/threshold=2.0` 标出的 2 个候选；自动规则不替代人工审查。复跑：
 
 ```bash
 python3 scripts/science_clean.py auto --case examples/case.json --out /tmp/example_auto_out --work /tmp/example_auto_work

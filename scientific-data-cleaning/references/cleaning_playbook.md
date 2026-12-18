@@ -84,3 +84,11 @@
 6. 若有失败：先修 plan 再重跑；不要手工改 `result.json` 掩盖失败；
 7. 若输出契约要求额外字段/文件，补进 `result_extra`/输出目录并重跑，让验证同步；
 8. 最后汇报时引用 `result.json` 的数字与 `uncertainties`，说明未解决项。
+
+## 9. v3.0.0 专用检查清单
+
+- **long table（metric + value）**：先确认选择列（metric/analyte/pollutant/parameter）与数值列（value/concentration/...）；看 `draft-plan` 的 `row_rules` 是否包含每个 metric 的 unit/QC/LOD；看 `audit.csv` 的 `rule_refs` 是否有 `ROW-RULE`，并确认每行 QC 使用的是该行 metric 的边界。
+- **宽表 + 合并表头**：确认 xlsx 选中了正确 sheet（`result.table.sheet`），合并表头变成 `PM2.5 | µg/m3` 这类列名；工单 `For PM2.5 ...` 应落到数值列而不是 `qc_flag`/字符串列；检查 `table.issues` 是否记录 `combined_header_rows`。
+- **xlsx 契约**：若 `output_contract` 要求 `cleaned.xlsx`/`rules.csv`，检查 `contract_file_aliases` 与文件内容；`rules.csv` 来自 `rules_applied.json.generated_rules`，不是空壳。
+- **未解决项**：`workorder_interpretation.unresolved` 为空才考虑 `completed`；若存在 `for <metric>` 无法匹配 selector/数值列、3+ 行表头、多 sheet 合并等，保持 `partial` 并在汇报中说明。
+- **不要**把 long table 的 metric 边界误套全表；不要因为 `qc_flag` 等字符串列也含 metric 名就把它当数值目标。

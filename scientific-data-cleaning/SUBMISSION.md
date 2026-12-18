@@ -18,7 +18,7 @@ GitHub 公开作品目录：<https://github.com/ACCESS-HH/skill/tree/main/scient
 
 ## 好作品
 
-**入口**：`SKILL.md`；**引擎**：`scripts/science_clean.py` + `scripts/workorder_rules.py`（v2.0.0，纯 Python 标准库；xlsx 用 openpyxl，YAML 规则文件用 PyYAML）。
+**入口**：`SKILL.md`；**引擎**：`scripts/science_clean.py` + `scripts/workorder_rules.py`（v3.0.0，纯 Python 标准库；xlsx 用 openpyxl，YAML 规则文件用 PyYAML）。
 
 ### 工作流
 
@@ -28,11 +28,15 @@ GitHub 公开作品目录：<https://github.com/ACCESS-HH/skill/tree/main/scient
 4. `apply` 生成清洗表、原始快照、逐单元格审计、变更记录、记录状态、字段级质量报告、`result.json` 和 `verification.json`；
 5. `verify --case` 复查契约字段/文件、输出哈希和审计行数；失败即修正 plan 后重跑。
 
-### 关键能力与 v2.0.0 加固
+### 关键能力与 v3.0.0 加固（在 v2 基础上）
 
-- **显式自由文本工单解释**（新增）：`scripts/workorder_rules.py` 把工单条款保守转为可审计规则：单位/行内单位列、精确去重、主键去重（first/last/best）、QC 边界与 blank/cap、LOD、行过滤、输出列/顺序、舍入/小数/千分位、canonical unit、per-field 缺失码。每条 clause 都有处置记录；无法自动执行的进入 `workorder_interpretation.unresolved`，`auto` 不会在存在 unresolved 时假报 `completed`。
+- **long table 按 metric 值行级规则**（新增）：`row_rules` 支持 long table（`metric`/`analyte`/`pollutant`/`parameter` + `value`/`concentration` 等）按 metric 值逐行切换 unit/QC/LOD/precision；工单 `For PM2.5 use 0-500 µg/m3; For PM10 use ...` 可解析为行级 QC；结构化 `qc_rules`/`unit_rules` 中按 metric 键控的条目（如 `{"metric":"PM2.5","min":0,"max":500,"unit":"µg/m3"}` 或 `{"PM2.5":{"from":"µg/m3","to":"mg/m3"}}`）会转为 `row_rules`，不再静默丢失或错配到全表 value；unit、QC、LOD 尺度均按该行 metric 目标单位换算。
+- **宽表合并表头 × 工单字段作用域**（新增/修复）：`source.header_rows` 或自动检测的两行分组表头（如 `PM2.5 / µg/m3`、`PM2.5 / qc_flag`）会合并为 `PM2.5 | µg/m3` 等字段名并前向填充合并单元格空位；工单 `For PM2.5 use 0-500 µg/m3` 可通过 base-name 匹配落到数值字段（排除 qc_flag 等字符串列），不再误判 unresolved 或套到全表。
+- **xlsx 输入增强**（新增）：自动选择非空单元最多的数据 sheet（Notes/README/cover 等降权），支持两行分组表头、日期类型；`inspect` 列出每个 sheet 的 header/first_rows；保留显式 `source.sheet`/`source.header_rows`/`source.header_row`。
+- **契约文件增强**（新增）：`cleaned.xlsx`/`audit.xlsx` 等 `.xlsx` 契约文件由 CSV 生成（openpyxl），`rules.csv` 由 `rules_applied.json` 生成；未知语义仍留 gap，不伪造。
+- **显式自由文本工单解释**（v2）：`scripts/workorder_rules.py` 把工单条款保守转为可审计规则：单位/行内单位列、精确去重、主键去重（first/last/best）、QC 边界与 blank/cap、LOD、行过滤、输出列/顺序、舍入/小数/千分位、canonical unit、per-field 缺失码。每条 clause 都有处置记录；无法自动执行的进入 `workorder_interpretation.unresolved`，`auto` 不会在存在 unresolved 时假报 `completed`。
 - **跨表对齐**（新增）：工单/task 明确要求 merge/join/combine/align 时，自动发现副表并写入 `additional_sources`：同构表按行 concat，互补表按共同主键 left join；支持手工 `on`/`how`/`suffix`、来源表/来源行/join 证据。`metadata.csv` 等显式副表可被识别；无法推断连接键时进入 unresolved。
-- **输入与布局**（新增）：SQLite 输入（`source.table`）；标题行/前导空行/重复表头/空行/脚注行识别并记录 `table.issues`；无 BOM UTF-16/乱码/编码修复保留。xlsx 需 openpyxl；多行表头/多 sheet 合并留待显式配置。
+- **输入与布局**（v2/v3）：SQLite 输入（`source.table`）；标题行/前导空行/重复表头/空行/脚注行识别并记录 `table.issues`；两行分组表头合并；xlsx 自动选数据 sheet；无 BOM UTF-16/乱码/编码修复保留。xlsx 需 openpyxl；3+ 行表头/多 sheet 纵向合并/旧 `.xls`/百分比格式仍需适配器。
 - **单位/QC 尺度**（新增/强化）：单位表扩至 71 单位/718 条有序换算（`µg/m3`、`mg/kg`、`ppm/ppb`、`mmHg` 等）；支持行内单位列逐行换算；QC/LOD 声明单位会先换算到目标尺度；含表头单位（`Value (µg/mL)`、`PM2.5 (µg/m³)`）的字典/规则匹配；`allowed` 数值按 Decimal 比较；identity 转换短路。
 - **报告/契约**（新增/强化）：新增 `cleaned_columns`、`methodology`、`audit_trail`、`duplicate_records`、`unit_conversions`、`quality_checks`、`source_files` 等常用字段；严格文件别名不再把未知 CSV 静默复制成 cleaned 表；`quality_report.md` 在最终 checks 后重写，补齐 duplicate/outlier 节并消除检查数不一致；离群计数按唯一单元格统计。
 - **cell 级护栏**（新增）：缺失感知类型推断（数值列缺很多仍可判 number）、key/code 保留前导零、不补造日期/时间、脚注上标（`12.3¹`、`ND*`、`<0.05†`）识别、`<DL/<MDL/N/A/N-D` 等缺失码、标题/脚注行与 `Na`（钠）分类保留；区间/科学计数/近似值处理。
@@ -58,18 +62,18 @@ python3 "$SKILL_DIR/scripts/science_clean.py" verify --case /input/case.json --r
 输入：`/input/case.json`、`task.md`、数据文件/内嵌表、数据字典、单位/QC 规则与输出契约。  
 输出：`cleaned.csv`（可配置）、`raw_snapshot.csv`、`audit.csv`、`changes.csv`、`record_status.csv`、`issue_counts.csv`、`quality_report.json/.md`、`result.json`、`verification.json` 等。
 
-**适用与限制**：适用于结构化科研表格的缺失/异常/重复/格式/单位/质量报告与审计；不替代原始实验、不插补、不推断总体、不做统计建模/因果判断/实验设计。多表在工单明确要求合并时自动 concat/join；否则需显式配置 `additional_sources`。xlsx 需 openpyxl 且当前只读指定/首个 sheet；多行表头、合并单元格、多 sheet 自动对齐、PDF/OCR 抽取和按 metric 值分组的行级规则不在内置范围，遇到时会在 unresolved/uncertainties 如实报告；复杂案例可用适配器扩展。
+**适用与限制**：适用于结构化科研表格的缺失/异常/重复/格式/单位/质量报告与审计；不替代原始实验、不插补、不推断总体、不做统计建模/因果判断/实验设计。多表在工单明确要求合并时自动 concat/join；否则需显式配置 `additional_sources`。xlsx 需 openpyxl；支持自动选数据 sheet、两行分组表头；3+ 行表头、多 sheet 自动纵向合并、旧 `.xls`、百分比格式单元、PDF/OCR 抽取仍需适配器；long table 行级规则支持标准 metric+value 命名，非标准命名需手工 `row_rules.selector/default_field`。无法自动处理的条款会进入 unresolved/uncertainties，不伪造完成。
 
 ## 好效果
 
-**官方 3 个隐藏固定案例与平台对照结果当前不可见；本提交不声称、也不编造官方分数或基础 Agent 对照数值。** 平台将按要求在相同输入和工具条件下运行基础 Agent 与加载本 Skill 的 Agent；正式效果以平台记录为准。
+**官方 3 个隐藏固定案例的逐项结果当前不可见；本提交不声称、也不编造逐案例分数或基础 Agent 对照数值。** 上一版（v2.0.0，Attempt 168890）公开官方总分为 **73.3333/100（partial）**，仅作为迭代前基线；本 v3 在此基础上补充 long table per-metric 行级规则、xlsx 多 sheet/两行表头与契约 `.xlsx`/`rules.csv` 别名，正式效果以平台记录为准。
 
 本作品可复核的本地证据：
 
-1. **离线自检**：`python3 -B tests/selftest.py`（合成数据，非官方案例）当前 **68/68 项断言通过**；`python3 -B tests/test_v2_features.py` 另有 **23/23 项** v2 回归（工单解释、行内单位列、精确/主键去重、canonical unit、多表 concat+join、SQLite、标题/空行/重复表头/脚注恢复）。均非官方评分证据。
+1. **离线自检**：`python3 -B tests/selftest.py`（合成数据，非官方案例）当前 **68/68 项断言通过**；`python3 -B tests/test_v2_features.py` 另有 **23/23 项** v2 回归（工单解释、行内单位列、精确/主键去重、canonical unit、多表 concat+join、SQLite、标题/空行/重复表头/脚注恢复）；`python3 -B tests/test_v3_features.py` 另有 **17/17 项** v3 回归（工单/结构化 per-metric 行级 unit/QC、xlsx 多 sheet/两行表头、`.xlsx`/`rules.csv` 契约别名）。均非官方评分证据。
 2. **随包合成示例**（`examples/`，已明确标注非正式案例结果）：11 行输入 → 10 行输出（按声明主键剔除 1 行）；7 个字段；缺失 3 单元；无效 1 单元；单位换算 1 单元；统计离群候选 2 单元（只标记）；QC 越界 1 单元（保留并标记）；`verification_passed=true`、`status=completed`。`auto` 走同一工单解释器，可得相同 11→10 行、7 字段结果。
 3. **单位换算关键修复**：`µg/mL→mg/L` 现为 1（旧版曾误为 0.001）、`µg/L→mg/L` 为 0.001；单位表扩展为 71 单位/718 条有序换算并由基准定义生成与断言，可在 `tests/selftest.py` 与 `examples/` 复跑。
-4. **工单解释证据**：随包示例的 `workorder.md` 通过 `workorder_rules.py` 解析出 1 条单位换算、1 条 canonical unit、1 条主键去重（sample_id+analyte+unit+date）、1 条 QC 范围与 outlier flag；`workorder_interpretation` 保留逐条 clause、来源与 unresolved。对于 `Clean sheet`/多行表头/按 metric 值行级规则等尚未自动化的条款，会明确进入 unresolved，而不是假报 `completed`。
+4. **工单解释与行级规则证据**：随包示例的 `workorder.md` 通过 `workorder_rules.py` 解析出 1 条单位换算、1 条 canonical unit、1 条主键去重（sample_id+analyte+unit+date）、1 条 QC 范围与 outlier flag；v3 合成回归进一步证明 `For PM2.5 use 0-500 µg/m3`（long table）与结构化 `qc_rules`/`unit_rules` 中 metric 键控条目会按行应用并换算到该 metric 的目标尺度；`workorder_interpretation` 保留逐条 clause、来源与 unresolved。对于仍未自动化的 `Clean sheet`/3+ 行表头/多 sheet 纵向合并等，会明确进入 unresolved，而不是假报 `completed`。
 5. **对照说明**：`auto` 现在是“字典/结构化规则 + 显式工单解释器”的一次运行路径；仅在条款全部处理、契约满足且验证通过时为 `completed`，否则 `partial`。平台的基础 Agent/Skill Agent 对照由官方运行产生，本提交不声称/不编造官方分数。
 
 ## 公开链接与提交

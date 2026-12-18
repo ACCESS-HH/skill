@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Deterministic scientific tabular-data cleaning and audit engine.
 
 This file is intentionally self-contained and uses only the Python standard
@@ -43,7 +43,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Sequence
 
-VERSION = "2.0.0"
+VERSION = "3.0.0"
 PLAN_SCHEMA = "science-clean-plan/1"
 CASE_PROFILE_SCHEMA = "science-clean-profile/1"
 
@@ -1597,11 +1597,12 @@ def load_table_from_source(source: Any, plan_dir: Path, case_path: Path | None, 
             table.meta["source_sha256"] = sha256_file(path)
             source_label = f"{path}#{table.meta.get('sqlite_table') or 'query'}"
         elif fmt in {"xlsx", "xlsm"}:
-            matrix = _read_xlsx(path, src.get("sheet"), parse_int(src.get("header_row"), 0) or 0)
+            matrix, chosen_sheet = _read_xlsx(path, src.get("sheet"), parse_int(src.get("header_row"), 0) or 0)
             table.meta["encoding"] = "xlsx"
+            table.meta["sheet"] = chosen_sheet
             table.meta["source_bytes"] = path.stat().st_size
             table.meta["source_sha256"] = sha256_file(path)
-            source_label = str(path)
+            source_label = f"{path}#{chosen_sheet}"
         elif fmt == "json" or path.suffix.casefold() == ".json":
             data_bytes = path.read_bytes()
             info = decode_bytes(data_bytes, "auto")
@@ -1672,6 +1673,49 @@ def load_table_from_source(source: Any, plan_dir: Path, case_path: Path | None, 
 
     if not matrix:
         raise CleanError("the table is empty (no header row found)")
+    # Optional multi-row headers (merged-cell group headers + subheaders, or
+    # explicit source.header_rows).  Blank cells in a group-header row are
+    # forward-filled before combining so "PM2.5 / µg/m3" columns stay labelled.
+    header_rows_n = parse_int(src.get("header_rows"), 0) or 0
+    auto_multi_header = False
+    if src.get("header_rows") is None and header_row + 2 < len(matrix):
+        r0 = [as_text(c).strip() for c in matrix[header_row]]
+        r1 = [as_text(c).strip() for c in matrix[header_row + 1]]
+        n0 = sum(1 for c in r0 if c)
+        n1 = sum(1 for c in r1 if c)
+        r1_numeric_like = sum(1 for c in r1 if c and re.fullmatch(r"[+-]?[\d.,%]+", c))
+        blank0 = sum(1 for c in r0 if not c)
+        if n0 >= 2 and blank0 >= 2 and n1 >= n0 and r1_numeric_like == 0:
+            auto_multi_header = True
+            header_rows_n = 2
+    if header_rows_n > 1 and header_row + header_rows_n <= len(matrix):
+        parts = [[as_text(c) for c in row] for row in matrix[header_row:header_row + header_rows_n]]
+        width_h = max([len(r) for r in parts] + [len(matrix[header_row])])
+        filled: list[list[str]] = []
+        for r in parts:
+            last = ""
+            row_f: list[str] = []
+            for j in range(width_h):
+                v = as_text(r[j] if j < len(r) else "").strip()
+                if v:
+                    last = v
+                row_f.append(last)
+            filled.append(row_f)
+        combined: list[str] = []
+        for j in range(width_h):
+            vals = []
+            for i in range(len(filled)):
+                v = filled[i][j].strip()
+                if v and (not vals or vals[-1] != v):
+                    vals.append(v)
+            combined.append(" | ".join(vals) if len(vals) > 1 else (vals[0] if vals else ""))
+        matrix[header_row] = combined
+        del matrix[header_row + 1:header_row + header_rows_n]
+        table.issues.append({
+            "kind": "combined_header_rows",
+            "header_rows": header_rows_n,
+            "reason": "explicit header_rows" if src.get("header_rows") is not None else "auto-detected group/subheader layout",
+        })
     raw_header, headers, data_rows, width, row_indices = _rows_from_matrix(matrix, header_row, table.issues, kind)
     table.headers_raw = raw_header
     table.columns = headers
@@ -1726,7 +1770,43 @@ def _json_to_matrix(obj: Any, json_path: str | None = None) -> list[list[Any]]:
     raise CleanError(f"cannot interpret JSON shape {type(obj).__name__} as a table")
 
 
-def _read_xlsx(path: Path, sheet: Any = None, header_row: int = 0) -> list[list[Any]]:
+def _xlsx_sheets_info(path: Path, max_preview_rows: int = 4000) -> list[dict[str, Any]]:
+    """Return compact per-sheet previews for inspect/plan selection."""
+    try:
+        from openpyxl import load_workbook  # type: ignore
+    except Exception:
+        return []
+    out: list[dict[str, Any]] = []
+    try:
+        wb = load_workbook(path, read_only=True, data_only=True)
+        try:
+            for name in wb.sheetnames:
+                ws = wb[name]
+                rows: list[list[str]] = []
+                nonempty = 0
+                for i, row in enumerate(ws.iter_rows(values_only=True)):
+                    if i >= max_preview_rows:
+                        break
+                    vals = [as_text(c) for c in row]
+                    if any(v.strip() for v in vals):
+                        nonempty += 1
+                        rows.append(vals)
+                header = rows[0] if rows else []
+                out.append({
+                    "name": name,
+                    "nonempty_rows": nonempty,
+                    "columns": len(header),
+                    "header": header,
+                    "first_rows": rows[:3],
+                })
+        finally:
+            wb.close()
+    except Exception:
+        return out
+    return out
+
+
+def _read_xlsx(path: Path, sheet: Any = None, header_row: int = 0) -> tuple[list[list[Any]], str]:
     try:
         from openpyxl import load_workbook  # type: ignore
     except Exception as exc:
@@ -1736,13 +1816,40 @@ def _read_xlsx(path: Path, sheet: Any = None, header_row: int = 0) -> list[list[
         ) from exc
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
-        if sheet is None or sheet == "":
+        if sheet is not None and sheet != "":
+            if isinstance(sheet, int) or (isinstance(sheet, str) and sheet.isdigit()):
+                ws = wb[wb.sheetnames[int(sheet)]]
+            else:
+                ws = wb[str(sheet)]
+        elif len(wb.sheetnames) == 1:
             ws = wb[wb.sheetnames[0]]
-        elif isinstance(sheet, int) or (isinstance(sheet, str) and sheet.isdigit()):
-            ws = wb[wb.sheetnames[int(sheet)]]
         else:
-            ws = wb[str(sheet)]
-        return [[as_text(c) for c in row] for row in ws.iter_rows(values_only=True)]
+            # Pick the data-like sheet automatically: the one with the most
+            # non-empty cells (notes/README/cover sheets are usually tiny).
+            # A sheet whose name explicitly marks it as metadata is only used
+            # when no other sheet has data.
+            best = None
+            best_score = None
+            for name in wb.sheetnames:
+                cand = wb[name]
+                n_nonempty = 0
+                n_rows = 0
+                n_cols = 0
+                for row in cand.iter_rows(values_only=True):
+                    nonempty = [c for c in row if c is not None and as_text(c).strip() != ""]
+                    if nonempty:
+                        n_rows += 1
+                        n_cols = max(n_cols, len(row))
+                        n_nonempty += len(nonempty)
+                score = (n_nonempty, n_rows, n_cols)
+                if re.search(r"(?i)\b(readme|notes?|cover|instructions?|metadata|about|说明|目录)\b", name):
+                    score = (score[0] * 0.25, score[1], score[2])
+                if best_score is None or score > best_score:
+                    best = name
+                    best_score = score
+            ws = wb[best if best is not None else wb.sheetnames[0]]
+        rows = [[as_text(c) for c in row] for row in ws.iter_rows(values_only=True)]
+        return rows, str(ws.title)
     finally:
         wb.close()
 
@@ -2793,6 +2900,141 @@ def resolve_fields(plan: Mapping[str, Any], table: LoadedTable) -> tuple[list[di
     return specs, warnings
 
 
+def _extract_structured_row_rules(
+    case_data: Any,
+    dictionary_records: Sequence[Mapping[str, Any]],
+    extra_rule_sources: Sequence[tuple[Any, str]],
+    table_columns: Sequence[str],
+    plan_fields: Sequence[Mapping[str, Any]],
+) -> dict[str, Any] | None:
+    """Recognise per-metric rules for long tables (metric/analyte + value).
+
+    Structured rules that name a metric *value* (e.g. PM2.5) rather than a
+    column are otherwise silently unmatched.  When the table has a metric-like
+    selector and a value-like numeric field, convert those unmatched rules into
+    ``row_rules`` applied per row by the engine.
+    """
+    field_names = {loose_key(f.get("name")) for f in plan_fields}
+    aliases = {loose_key(c) for c in table_columns} | field_names
+    for f in plan_fields:
+        src = f.get("source")
+        for s in ([src] if isinstance(src, str) else (src or [])):
+            aliases.add(loose_key(s))
+
+    selector = None
+    for f in plan_fields:
+        text = as_text(f.get("name")) + " " + " ".join(as_text(s) for s in ([f.get("source")] if isinstance(f.get("source"), str) else (f.get("source") or [])))
+        if re.search(r"(?i)\b(metric|analyte|pollutant|parameter|constituent|variable|indicator)\b|分析物|指标|污染物", text):
+            selector = as_text(f.get("name"))
+            break
+    if not selector:
+        return None
+    numeric = [f for f in plan_fields if f.get("constant") is None and str(f.get("type") or "").casefold() in {"number", "integer"}]
+    if not numeric:
+        return None
+    target = None
+    for f in numeric:
+        text = as_text(f.get("name")) + " " + " ".join(as_text(s) for s in ([f.get("source")] if isinstance(f.get("source"), str) else (f.get("source") or [])))
+        if re.search(r"(?i)\b(value|measurement|concentration|result|reading|level)\b|浓度|测定值|结果", text):
+            target = as_text(f.get("name"))
+            break
+    if target is None and len(numeric) == 1:
+        target = as_text(numeric[0].get("name"))
+    if target is None:
+        return None
+
+    rules: dict[str, dict[str, Any]] = {}
+    metric_keys = ("metric", "analyte", "pollutant", "parameter", "param", "substance", "indicator", "constituent", "variable", "metric_name", "name")
+    ruleish = {"min", "max", "range", "bounds", "valid_range", "allowed", "unit", "units", "from", "to", "factor", "target_unit", "lod", "loq", "precision", "qc", "limits", "thresholds"}
+
+    def add_metric_rule(metric: Any, rec: Any, source: str) -> None:
+        m = as_text(metric).strip()
+        if not m or loose_key(m) in aliases:
+            return
+        if not isinstance(rec, Mapping):
+            return
+        # A record must look like a rule; field-name/key-only records are not.
+        if not (set(rec) & ruleish or any(isinstance(v, Mapping) and (set(v) & ruleish) for v in rec.values())):
+            return
+        meta = _normalize_rule_record(rec)
+        if not meta:
+            return
+        rule: dict[str, Any] = {"field": target, "source": source}
+        unit_obj = {}
+        for k in ("from", "to", "factor", "offset"):
+            if meta.get(k) is not None:
+                unit_obj[k] = meta[k]
+        if unit_obj:
+            rule["unit"] = unit_obj
+        qc_obj = {}
+        for k in ("min", "max", "allowed", "required", "on_violation", "inclusive"):
+            if meta.get(k) is not None:
+                qc_obj[k] = meta[k]
+        if meta.get("unit") is not None:
+            qc_obj["unit"] = meta["unit"]
+        if qc_obj:
+            rule["qc"] = qc_obj
+        for k in ("lod", "precision"):
+            if meta.get(k) is not None:
+                rule[k] = meta[k]
+        if not (unit_obj or qc_obj or rule.get("lod") is not None or rule.get("precision") is not None):
+            return
+        old = rules.get(m)
+        if old is None:
+            rules[m] = rule
+        else:
+            # Merge duplicate metric entries; later/closer rules add fields.
+            if rule.get("unit"):
+                old["unit"] = {**(old.get("unit") or {}), **rule["unit"]}
+            if rule.get("qc"):
+                old["qc"] = {**(old.get("qc") or {}), **rule["qc"]}
+            if rule.get("lod") is not None:
+                old["lod"] = rule["lod"]
+            if rule.get("precision") is not None:
+                old["precision"] = rule["precision"]
+
+    def process_node(value: Any, source: str) -> None:
+        if isinstance(value, (list, tuple)):
+            for item in value:
+                process_node(item, source)
+            return
+        if not isinstance(value, Mapping):
+            return
+        # single record with an explicit metric/analyte key
+        for key in metric_keys:
+            v = value.get(key)
+            if isinstance(v, str) and v.strip() and (set(value) & ruleish or any(isinstance(x, Mapping) and (set(x) & ruleish) for x in value.values())):
+                add_metric_rule(v, value, source)
+                return
+        # mapping keyed by metric value -> rule object
+        for k, v in value.items():
+            if isinstance(v, Mapping):
+                add_metric_rule(k, v, source)
+
+    if isinstance(case_data, Mapping):
+        for path, value, hint in _iter_rule_nodes(case_data):
+            process_node(value, f"case.json:{path}")
+    for value, hint in extra_rule_sources:
+        if isinstance(value, Mapping):
+            # top-level rule file may itself be a metric->rule mapping or have nodes
+            process_node(value, f"rule-file:{hint}")
+        for path, node, h in _iter_rule_nodes(value):
+            process_node(node, f"rule-file:{hint}:{path}")
+    for rec in dictionary_records:
+        if not isinstance(rec, Mapping):
+            continue
+        for key in metric_keys:
+            v = rec.get(key)
+            if isinstance(v, str) and v.strip() and v.strip() != as_text(rec.get("source") or rec.get("name")):
+                # Only treat dictionary rows as metric rules when they carry
+                # explicit QC/unit metadata and the metric is not a column.
+                if set(rec) & ruleish:
+                    add_metric_rule(v, rec, "dictionary")
+    if not rules:
+        return None
+    return {"selector": selector, "default_field": target, "rules": rules, "source": "structured:metric_rules"}
+
+
 def load_unit_table_for_script() -> dict[tuple[str, str], dict[str, str]]:
     return load_unit_table(Path(__file__).resolve().parent.parent)
 
@@ -3056,6 +3298,22 @@ def inspect_case(case_path: Path, work_dir: Path) -> dict[str, Any]:
                 try:
                     if p.suffix.casefold() in {".xlsx", ".xlsm"}:
                         entry["kind"] = "xlsx"
+                        sheets = _xlsx_sheets_info(p)
+                        entry["sheets"] = sheets
+                        if sheets:
+                            # Mirror _read_xlsx auto choice: data-like sheet with
+                            # most non-empty cells; metadata-like names penalised.
+                            def _sheet_score(s: Mapping[str, Any]) -> tuple[float, int, int]:
+                                name = as_text(s.get("name"))
+                                score = float(s.get("nonempty_rows") or 0)
+                                if re.search(r"(?i)\b(readme|notes?|cover|instructions?|metadata|about|说明|目录)\b", name):
+                                    score *= 0.25
+                                return score, int(s.get("columns") or 0), len(s.get("first_rows") or [])
+                            chosen = max(sheets, key=_sheet_score)
+                            entry["xlsx_sheet"] = chosen.get("name")
+                            entry["header"] = chosen.get("header") or []
+                            entry["rows_including_header"] = chosen.get("nonempty_rows")
+                            entry["first_rows"] = chosen.get("first_rows") or []
                     elif p.suffix.casefold() in {".sqlite", ".sqlite3", ".db"}:
                         entry["kind"] = "sqlite"
                         tables = _sqlite_tables(p)
@@ -3779,6 +4037,22 @@ def make_draft_plan(case_path: Path, profile: Mapping[str, Any], table_choice: M
         {"id": "OUTLIER-SCREEN", "description": "Robust screening flags potential outliers; it never deletes or winsorises values.", "source": "default"},
         {"id": "RULE-AUTO", "description": "Structured per-metric unit/QC rules discovered in case.json or dictionary were merged into field specs.", "source": "case.json/dictionary"},
     ]
+    # v3.0.0: per-metric rules for long tables (metric/analyte selector +
+    # value field).  Structured rules that name a metric value instead of a
+    # column are converted to row_rules; explicit workorder row rules below
+    # are merged into this configuration rather than replacing it.
+    structured_row_rules = _extract_structured_row_rules(data, dict_records, rule_file_sources, table.columns, fields)
+    if structured_row_rules:
+        draft["row_rules"] = structured_row_rules
+        draft["rules"].append({
+            "id": "METRIC-ROW-RULES",
+            "description": "Per-metric unit/QC/LOD rules selected by a metric/analyte column were applied row by row.",
+            "source": structured_row_rules.get("source", "structured"),
+        })
+        draft["plan_notes"].append(
+            "Per-metric row rules detected for: " + ", ".join((structured_row_rules.get("rules") or {}).keys())
+            + f" (selector={structured_row_rules.get('selector')}, field={structured_row_rules.get('default_field')})."
+        )
     # v2.0.0: interpret explicit free-text workorder instructions (unit
     # conversion, dedupe key/action, QC bounds, LOD, outlier flagging).  Only
     # high-confidence matches are applied; unmatched items are reported for the
@@ -4249,6 +4523,127 @@ def _check_qc(
         flags.append("required_field_missing")
 
 
+def _row_rule_overrides(
+    plan: Mapping[str, Any],
+    prow: Mapping[str, Any],
+    specs: list[dict[str, Any]],
+    unit_table: Mapping[tuple[str, str], dict[str, str]] | None = None,
+) -> tuple[dict[str, dict[str, Any]], dict[str, tuple[Decimal | None, Decimal | None, list[str]]]]:
+    """Resolve optional per-row/per-metric unit/QC/LOD/precision overrides.
+
+    Plan shape:
+      "row_rules": {
+        "selector": "metric",
+        "default_field": "value",
+        "rules": {
+          "PM2.5": {"unit": {"from":"µg/m3","to":"mg/m3"}, "qc": {"min":0,"max":500,"unit":"µg/m3"}},
+          "PM10": {...}
+        }
+      }
+    The selector field is read from the preliminary (mapped/normalised) row.
+    """
+    cfg = plan.get("row_rules")
+    if not isinstance(cfg, Mapping) or not cfg.get("rules"):
+        return {}, {}
+    rules = cfg.get("rules")
+    if not isinstance(rules, Mapping):
+        return {}, {}
+    selector = as_text(cfg.get("selector") or "")
+    if not selector:
+        for s in specs:
+            if re.search(r"(?i)(metric|analyte|pollutant|parameter|constituent|variable|indicator|分析物|指标|污染物|参数)", s["name"]):
+                selector = s["name"]
+                break
+    if not selector or selector not in {s["name"] for s in specs}:
+        return {}, {}
+    sel_cell = (prow.get("cells") or {}).get(selector) or {}
+    sel_value = normalize_text(sel_cell.get("prelim_text") or "").strip()
+    if not sel_value:
+        sel_value = normalize_text(sel_cell.get("raw") or "").strip()
+    if not sel_value:
+        return {}, {}
+    lookup: dict[str, Mapping[str, Any]] = {}
+    for k, v in rules.items():
+        if isinstance(v, Mapping):
+            lookup.setdefault(normalize_text(k).casefold(), v)
+            lookup.setdefault(normalize_key_text(k, casefold=True), v)
+    rule = lookup.get(sel_value.casefold()) or lookup.get(normalize_key_text(sel_value, casefold=True)) or lookup.get("default")
+    if not isinstance(rule, Mapping):
+        return {}, {}
+    target_names = rule.get("fields") or rule.get("field") or cfg.get("default_field") or cfg.get("field")
+    if isinstance(target_names, str):
+        target_names = [target_names]
+    if not target_names:
+        numeric = [s["name"] for s in specs if s.get("type") in {"number", "integer"} and s.get("constant") is None]
+        if len(numeric) == 1:
+            target_names = numeric
+    if not target_names:
+        return {}, {}
+    spec_by_name = {s["name"]: s for s in specs}
+    overrides: dict[str, dict[str, Any]] = {}
+    qc_overrides: dict[str, tuple[Decimal | None, Decimal | None, list[str]]] = {}
+    for target in target_names:
+        base = spec_by_name.get(as_text(target))
+        if base is None:
+            continue
+        eff = dict(base)
+        refs = list(base.get("rule_refs") or [])
+        if "ROW-RULE" not in refs:
+            refs.append("ROW-RULE")
+        # unit override
+        rule_unit = rule.get("unit")
+        if rule_unit is not None:
+            if isinstance(rule_unit, str):
+                base_u = dict(base.get("unit") or {}) if isinstance(base.get("unit"), Mapping) else {}
+                base_u["to"] = normalize_unit(rule_unit)
+                eff["unit"] = base_u
+            elif isinstance(rule_unit, Mapping):
+                base_u = dict(base.get("unit") or {}) if isinstance(base.get("unit"), Mapping) else {}
+                base_u.update(rule_unit)
+                eff["unit"] = base_u
+        if rule.get("target_unit") is not None:
+            base_u = dict(eff.get("unit") or {}) if isinstance(eff.get("unit"), Mapping) else {}
+            base_u["to"] = normalize_unit(rule["target_unit"])
+            eff["unit"] = base_u
+        # qc override (merge base and rule qc; support top-level min/max)
+        base_qc = dict(base.get("qc") or {}) if isinstance(base.get("qc"), Mapping) else {}
+        rule_qc = dict(rule.get("qc") or {}) if isinstance(rule.get("qc"), Mapping) else {}
+        for k in ("min", "max", "allowed", "required", "on_violation", "inclusive", "unit"):
+            if k in rule and k not in rule_qc and k not in {"unit"}:
+                rule_qc[k] = rule[k]
+        if rule_qc:
+            base_qc.update(rule_qc)
+            eff["qc"] = base_qc
+        if rule.get("lod") is not None:
+            lod_value = rule.get("lod")
+            lod_unit = normalize_unit(rule.get("lod_unit") or "")
+            target_u = normalize_unit((eff.get("unit") or {}).get("to") or "") if isinstance(eff.get("unit"), Mapping) else ""
+            if lod_unit and target_u and lod_unit != target_u and unit_table:
+                conv = lookup_unit_conversion(lod_unit, target_u, unit_table)
+                if conv:
+                    try:
+                        lod_value = str(Decimal(str(lod_value)) * Decimal(conv.get("factor", "1")) + Decimal(conv.get("offset", "0") or "0"))
+                    except Exception:
+                        pass
+            eff["lod"] = lod_value
+        if rule.get("precision") is not None:
+            eff["precision"] = rule.get("precision")
+        if isinstance(rule.get("parse"), Mapping):
+            parse_cfg = dict(base.get("parse") or {})
+            parse_cfg.update(rule["parse"])
+            eff["parse"] = parse_cfg
+        for k in ("decimal_sep", "thousands_sep"):
+            if rule.get(k) is not None:
+                parse_cfg = dict(eff.get("parse") or {})
+                parse_cfg[k] = rule[k]
+                eff["parse"] = parse_cfg
+        eff["rule_refs"] = refs
+        eff["_row_rule"] = True
+        overrides[base["name"]] = eff
+        qc_overrides[base["name"]] = _validate_qc_bounds(eff)
+    return overrides, qc_overrides
+
+
 def _process_typed_cells(
     table: LoadedTable,
     specs: list[dict[str, Any]],
@@ -4263,7 +4658,14 @@ def _process_typed_cells(
         qc_cache[s["name"]] = _validate_qc_bounds(s)
 
     for row_idx, (prow, row) in enumerate(zip(prelim, table.rows)):
+        row_overrides, row_qc = _row_rule_overrides(plan, prow, specs, unit_table)
+        qc_use = dict(qc_cache)
+        qc_use.update(row_qc)
         for spec in specs:
+            # A row/metric-specific override shadows the column-level spec for
+            # this row only (unit/qc/lod/precision/parse); the next row and the
+            # next outer loop iteration use the original specs.
+            spec = row_overrides.get(spec["name"], spec)
             name = spec["name"]
             cell = prow["cells"][name]
             typ = spec["type"]
@@ -4393,7 +4795,7 @@ def _process_typed_cells(
                 cell["cleaned_value"] = cleaned
                 cell["status"] = status
                 if status == "valid":
-                    lo, hi, allowed = qc_cache[name]
+                    lo, hi, allowed = qc_use[name]
                     _check_qc(spec, cell, cleaned, cell["decimal"], lo, hi, allowed)
                 else:
                     if spec.get("required") or qc.get("required"):
@@ -4423,7 +4825,7 @@ def _process_typed_cells(
                 cell["cleaned_value"] = cleaned
                 cell["status"] = status
                 if status == "valid":
-                    lo, hi, allowed = qc_cache[name]
+                    lo, hi, allowed = qc_use[name]
                     _check_qc(spec, cell, cleaned, None, lo, hi, allowed)
                 elif spec.get("required") or qc.get("required"):
                     flags.append("required_field_missing")
@@ -4442,7 +4844,7 @@ def _process_typed_cells(
                 cell["cleaned_value"] = cleaned
                 cell["status"] = status
                 if status == "valid":
-                    lo, hi, allowed = qc_cache[name]
+                    lo, hi, allowed = qc_use[name]
                     _check_qc(spec, cell, cleaned, None, lo, hi, allowed)
                 continue
             else:
@@ -5009,6 +5411,78 @@ def _write_delimited_copy(src: Path, dst: Path, delimiter: str) -> None:
         writer.writerows(rows)
 
 
+def _write_xlsx_from_csv(src: Path, dst: Path, sheet_name: str | None = None) -> bool:
+    try:
+        from openpyxl import Workbook  # type: ignore
+    except Exception:
+        return False
+    try:
+        with src.open("r", encoding="utf-8-sig", newline="") as fh:
+            rows = list(csv.reader(fh))
+        wb = Workbook()
+        ws = wb.active
+        ws.title = (sheet_name or dst.stem or "data")[:31]
+        for row in rows:
+            ws.append([_xlsx_cell_value(x) for x in row])
+        if ws.max_row >= 1:
+            ws.freeze_panes = "A2"
+        ensure_dir(dst.parent)
+        wb.save(dst)
+        return True
+    except Exception:
+        return False
+
+
+def _xlsx_cell_value(value: Any) -> Any:
+    """Convert a CSV text cell to a typed Excel cell when unambiguous."""
+    s = "" if value is None else str(value)
+    t = s.strip()
+    if t == "":
+        return None
+    dec = parse_decimal(t, allow_embedded_unit=False)
+    if dec.get("value") is not None and not dec.get("flags") and not re.match(r"^0\d+(?:\.\d+)?$", t):
+        if re.fullmatch(r"[+-]?\d+", t):
+            try:
+                return int(t)
+            except Exception:
+                pass
+        try:
+            return float(dec["value"])
+        except Exception:
+            return s
+    return s
+
+
+def _write_rules_csv_alias(src_json: Path, dst: Path, delimiter: str = ",") -> bool:
+    try:
+        data = json.loads(src_json.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    rules = data.get("generated_rules") if isinstance(data, Mapping) else None
+    if not isinstance(rules, list):
+        rules = data.get("rules") if isinstance(data, Mapping) else []
+    if not isinstance(rules, list):
+        return False
+    ensure_dir(dst.parent)
+    headers = ["id", "description", "count", "actions", "source", "field", "rule_refs"]
+    with dst.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh, delimiter=delimiter, lineterminator="\n")
+        w.writerow(headers)
+        for r in rules:
+            if not isinstance(r, Mapping):
+                continue
+            w.writerow([
+                r.get("id") or r.get("rule_id") or "",
+                r.get("description") or "",
+                r.get("count", ""),
+                ";".join(as_text(a) for a in (r.get("actions") or [])) if isinstance(r.get("actions"), (list, tuple)) else as_text(r.get("actions") or ""),
+                r.get("source") or "",
+                r.get("field") or r.get("column") or "",
+                ";".join(as_text(a) for a in (r.get("rule_refs") or [])) if isinstance(r.get("rule_refs"), (list, tuple)) else as_text(r.get("rule_refs") or ""),
+            ])
+    return True
+
+
 def materialize_contract_file_aliases(
     out_dir: Path,
     required_files: Sequence[str],
@@ -5042,6 +5516,8 @@ def materialize_contract_file_aliases(
                 source_key = "record_status"
             elif "duplicate" in name or "dedup" in name or "outlier" in name or "issue" in name or "missing" in name or "summary" in name or "quality" in name:
                 source_key = "issue_counts"
+            elif "rule" in name:
+                source_key = "rules_json"
             elif "audit" in name:
                 source_key = "audit"
             elif "change" in name:
@@ -5049,6 +5525,21 @@ def materialize_contract_file_aliases(
             else:
                 # Unknown CSV semantics: do not silently rename a cleaned table
                 # copy to a quality/summary/rules file.  Leave an honest gap.
+                source_key = None
+        elif suffix in {".xlsx", ".xlsm"}:
+            if any(w in name for w in ("clean", "cleaned", "tidy", "processed", "clean_table")):
+                source_key = "clean_table"
+            elif "audit" in name:
+                source_key = "audit"
+            elif "change" in name:
+                source_key = "changes"
+            elif "record" in name and "status" in name:
+                source_key = "record_status"
+            elif "rule" in name:
+                source_key = "rules_json"
+            elif "duplicate" in name or "dedup" in name or "outlier" in name or "issue" in name or "missing" in name or "summary" in name or "quality" in name:
+                source_key = "issue_counts"
+            else:
                 source_key = None
         elif suffix == ".json":
             if "quality" in name or "report" in name or "summary" in name or "duplicate" in name or "outlier" in name:
@@ -5068,11 +5559,32 @@ def materialize_contract_file_aliases(
         if not src.exists():
             continue
         ensure_dir(dst.parent)
-        if suffix in {".csv", ".tsv", ".psv"} and src.suffix.casefold() in {".csv", ".tsv", ".psv"}:
+        wrote = False
+        if suffix in {".csv", ".tsv", ".psv"}:
             delimiter = "\t" if suffix == ".tsv" else "|" if suffix == ".psv" else ","
-            _write_delimited_copy(src, dst, delimiter)
+            if source_key == "rules_json":
+                wrote = _write_rules_csv_alias(src, dst, delimiter)
+            elif src.suffix.casefold() in {".csv", ".tsv", ".psv"}:
+                _write_delimited_copy(src, dst, delimiter)
+                wrote = True
+        elif suffix in {".xlsx", ".xlsm"}:
+            if source_key == "rules_json":
+                tmp_csv = out_dir / (dst.stem + ".__rules_tmp__.csv")
+                try:
+                    if _write_rules_csv_alias(src, tmp_csv) and _write_xlsx_from_csv(tmp_csv, dst, "rules"):
+                        wrote = True
+                finally:
+                    try:
+                        tmp_csv.unlink()
+                    except Exception:
+                        pass
+            elif src.suffix.casefold() in {".csv", ".tsv", ".psv"}:
+                wrote = _write_xlsx_from_csv(src, dst, dst.stem)
         else:
             shutil.copy2(src, dst)
+            wrote = True
+        if not wrote:
+            continue
         aliases.append(
             {
                 "requested": required,
@@ -5791,7 +6303,7 @@ def _write_markdown_report(path: Path, result: Mapping[str, Any], quality: Mappi
     lines.append("")
     lines.append("## Table integrity")
     lines.append("")
-    for k in ("source", "path", "encoding", "delimiter", "format", "n_columns", "merged_from"):
+    for k in ("source", "path", "sheet", "encoding", "delimiter", "format", "n_columns", "merged_from"):
         if k in result.get("table", {}):
             lines.append(f"- {k}: {result['table'].get(k)}")
     if result.get("table", {}).get("issues"):
@@ -6149,6 +6661,7 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
         "path": table.meta.get("source"),
         "format": table.meta.get("format"),
         "encoding": table.meta.get("encoding"),
+        "sheet": table.meta.get("sheet"),
         "delimiter": table.meta.get("delimiter"),
         "n_rows": table.meta.get("n_rows"),
         "n_columns": table.meta.get("n_columns"),
@@ -6261,6 +6774,7 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
         "workorder": plan.get("workorder_summary") or plan.get("workorder"),
         "workorder_interpretation": plan.get("workorder_interpretation"),
         "row_filters": row_filter_info,
+        "row_rules": plan.get("row_rules"),
         # These are populated later in the run.  Seed them before contract
         # augmentation so the contract checker does not flag a field that the
         # engine always emits (only a property that is filled later).

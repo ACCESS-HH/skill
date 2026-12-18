@@ -85,7 +85,15 @@ def _split_clauses(text: str) -> list[str]:
         # followed by whitespace and a plausible new instruction, not in units
         # (e.g. "0.5 mg/L") or identifiers.
         parts = re.split(r"(?<=[;；])\s*", line)
-        lines.extend(p.strip() for p in parts if p.strip())
+        for p in parts:
+            p = p.strip()
+            if not p:
+                continue
+            # Sentence-level splitting: only split at a full stop/Chinese full
+            # stop followed by whitespace and a likely new instruction.  Do not
+            # split decimal points or units such as "µg/m3".
+            subparts = re.split(r"(?<=[。])\s*|(?<=\.)\s+(?=(?:For|Use|Apply|Flag|Drop|Remove|Treat|Report|Convert|Round|Keep|Exclude|Merge|Join|If|Rows?|Values?|The|Only|Set|Add|Replace)\b)", p)
+            lines.extend(s.strip() for s in subparts if s.strip())
     return lines
 
 
@@ -705,7 +713,8 @@ def _extract_qc(clauses: Sequence[str], fields: Sequence[Mapping[str, Any]], uni
     qc_out: list[dict[str, Any]] = []
     lod_out: list[dict[str, Any]] = []
     numeric = _numeric_fields(fields)
-    qc_cue = re.compile(r"(?i)\bQC\b|quality control|outside|out\s+of\s+(?:range|bounds?)|acceptable\s+range|valid\s+range|physical\s+(?:range|limits?)|flag\s+values?|must\s+be\s+(?:between|within)|bounds?|limits?|\bLOD\b|\bLOQ\b|detection\s+limit|quantification\s+limit|质控|超出|范围|上下限|检出限")
+    field_aliases = {_loose_key(f["name"]) for f in fields} | {_loose_key(s) for f in fields for s in f["srcs"]}
+    qc_cue = re.compile(r"(?i)\bQC\b|quality control|outside|out\s+of\s+(?:range|bounds?)|acceptable\s+range|valid\s+range|physical\s+(?:range|limits?)|flag\s+values?|must\s+be\s+(?:between|within)|bounds?|limits?|\bLOD\b|\bLOQ\b|detection\s+limit|quantification\s+limit|for\s+[A-Za-z][A-Za-z0-9_.+\-]{0,20}\s+(?:use|apply|set|accept)|质控|超出|范围|上下限|检出限")
     range_re = re.compile(r"(?P<min>-?\d+(?:\.\d+)?)\s*(?:-|~|to|and|\.\.|至|到)\s*(?P<max>-?\d+(?:\.\d+)?)\s*(?P<unit>[A-Za-zµμ°%][A-Za-zµμ°%0-9^/*·.³²⁻\-]{0,18})?")
     bracket_re = re.compile(r"\[\s*(?P<min>-?\d+(?:\.\d+)?)\s*[,，;；]\s*(?P<max>-?\d+(?:\.\d+)?)\s*\]\s*(?P<unit>[A-Za-zµμ°%][A-Za-zµμ°%0-9^/*·.³²⁻\-]{0,18})?")
     one_re = [
@@ -718,6 +727,14 @@ def _extract_qc(clauses: Sequence[str], fields: Sequence[Mapping[str, Any]], uni
         if not qc_cue.search(clause):
             continue
         low = clause.casefold()
+        scope_m = re.search(r"(?i)\bfor\s+([A-Za-z][A-Za-z0-9_.+\-]{1,20})\b", clause)
+        scope_fields = _match_field(scope_m.group(1), fields) if scope_m else []
+        scoped_metric = bool(
+            scope_m
+            and not scope_fields
+            and _loose_key(scope_m.group(1)) not in field_aliases
+            and scope_m.group(1).casefold() not in {"each", "every", "all", "the", "values", "value", "rows", "row"}
+        )
         unit_tokens = _unit_tokens_in(clause)
         # Field context: direct named fields in the clause; otherwise infer.
         explicit: list[dict[str, Any]] = []
@@ -725,17 +742,24 @@ def _extract_qc(clauses: Sequence[str], fields: Sequence[Mapping[str, Any]], uni
             if re.search(r"(?<![A-Za-z0-9])" + re.escape(f["name"]) + r"(?![A-Za-z0-9])", clause, flags=re.I):
                 explicit.append(f)
         if not explicit:
-            for m in re.finditer(r"(?i)\bfor\s+(?:the\s+)?([A-Za-z0-9_ \-]{2,40}?)(?:\s+(?:field|column|metric|values?))?\b", clause):
+            for m in re.finditer(r"(?i)\bfor\s+(?:the\s+)?([A-Za-z0-9_.+\- ]{2,40}?)(?:\s+(?:field|column|metric|values?))?\b", clause):
                 explicit.extend(_match_field(m.group(1), fields))
         explicit = _unique_fields(explicit)
+        # QC / LOD rules only make sense for numeric/auto fields.
+        explicit = [f for f in explicit if f in numeric]
+        if scoped_metric:
+            # Metric-scoped clauses are handled by row_rules (metric/analyte
+            # selector); applying the bound to every row would be wrong.
+            explicit = []
         # QC range (including Python-list style [min, max])
         rng = range_re.search(clause) or bracket_re.search(clause)
         if rng:
             mn, mx = rng.group("min"), rng.group("max")
             unit = _normalize_unit(str(rng.group("unit") or "").strip(".,;:()[]")) if rng.group("unit") else ""
-            targets = explicit or _infer_numeric_targets(numeric, unit, clause)
+            targets = explicit or ([] if scoped_metric else _infer_numeric_targets(numeric, unit, clause))
             if not targets:
-                qc_out.append({"field": None, "min": mn, "max": mx, "unit": unit, "unresolved": True, "clause": clause, "reason": "no matching numeric field"})
+                if not scoped_metric:
+                    qc_out.append({"field": None, "min": mn, "max": mx, "unit": unit, "unresolved": True, "clause": clause, "reason": "no matching numeric field"})
                 continue
             on_violation = _qc_action(clause)
             for f in targets:
@@ -749,9 +773,10 @@ def _extract_qc(clauses: Sequence[str], fields: Sequence[Mapping[str, Any]], uni
                 continue
             val = m.group("num")
             unit = _normalize_unit(str(m.group("unit") or "").strip(".,;:()[]")) if m.group("unit") else ""
-            targets = explicit or _infer_numeric_targets(numeric, unit, clause)
+            targets = explicit or ([] if scoped_metric else _infer_numeric_targets(numeric, unit, clause))
             if not targets:
-                qc_out.append({"field": None, kind: val, "unit": unit, "unresolved": True, "clause": clause, "reason": "no matching numeric field"})
+                if not scoped_metric:
+                    qc_out.append({"field": None, kind: val, "unit": unit, "unresolved": True, "clause": clause, "reason": "no matching numeric field"})
                 matched_one = True
                 continue
             on_violation = _qc_action(clause)
@@ -765,7 +790,7 @@ def _extract_qc(clauses: Sequence[str], fields: Sequence[Mapping[str, Any]], uni
         if lod_m:
             val = lod_m.group("lod")
             unit = _normalize_unit(str(lod_m.group("unit") or "").strip(".,;:()[]")) if lod_m.group("unit") else ""
-            targets = explicit or _infer_numeric_targets(numeric, unit, clause)
+            targets = explicit or ([] if scoped_metric else _infer_numeric_targets(numeric, unit, clause))
             for f in targets:
                 lod_out.append({"field": f["name"], "lod": val, "unit": unit, "source": "workorder:lod", "clause": clause})
     return _dedupe_rules(qc_out), _dedupe_rules(lod_out)
@@ -852,6 +877,60 @@ def _extract_missing_tokens(clauses: Sequence[str], fields: Sequence[Mapping[str
                     scope_field = nonconst[0]["name"]
             out.append({"tokens": cleaned, "clause": clause, "field": scope_field})
     return out
+
+
+def _extract_row_rules(clauses: Sequence[str], fields: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """Extract per-metric row-level QC/unit rules for long tables.
+
+    Example: ``For PM2.5 use 0-500 µg/m3; for PM10 use 0-150 µg/m3.``
+    Only applies when a metric-like selector column and a value-like numeric
+    field can be identified; otherwise returns None and the clause remains
+    unresolved.
+    """
+    selector = None
+    for f in fields:
+        text = f["name"] + " " + " ".join(f["srcs"])
+        if re.search(r"(?i)\b(metric|analyte|pollutant|parameter|constituent|variable|indicator)\b|分析物|指标|污染物", text):
+            selector = f["name"]
+            break
+    if not selector:
+        return None
+    numeric = _numeric_fields(fields)
+    if not numeric:
+        return None
+    target = None
+    for f in numeric:
+        text = f["name"] + " " + " ".join(f["srcs"])
+        if re.search(r"(?i)\b(value|measurement|concentration|result|reading|level)\b|浓度|测定值|结果", text):
+            target = f["name"]
+            break
+    if target is None and len(numeric) == 1:
+        target = numeric[0]["name"]
+    if target is None:
+        return None
+    field_names = {_loose_key(f["name"]) for f in fields}
+    field_names |= {_loose_key(s) for f in fields for s in f["srcs"]}
+    rules: dict[str, dict[str, Any]] = {}
+    used_clauses: list[str] = []
+    range_re = re.compile(
+        r"(?i)\bfor\s+(?P<metric>[A-Za-z][A-Za-z0-9_.+\-]{0,20})\b[^.;\n]{0,40}?"
+        r"(?P<min>-?\d+(?:\.\d+)?)\s*(?:-|–|~|to|~|至)\s*(?P<max>-?\d+(?:\.\d+)?)\s*"
+        r"(?P<unit>[A-Za-zµμ°%][A-Za-zµμ°%0-9^/*·.³²⁻\-]{0,18})?"
+    )
+    for clause in clauses:
+        for m in range_re.finditer(clause):
+            metric = _norm_text(m.group("metric"))
+            if not metric or _loose_key(metric) in field_names or metric.casefold() in {"each", "every", "all", "the", "values", "value", "rows", "row", "any"}:
+                continue
+            qc: dict[str, Any] = {"min": m.group("min"), "max": m.group("max")}
+            if m.group("unit"):
+                qc["unit"] = _normalize_unit(m.group("unit").strip(".,;:()[]"))
+            qc["on_violation"] = _qc_action(clause)
+            rules.setdefault(metric, {"field": target, "qc": qc, "source": "workorder:metric_rule", "clause": clause})
+            used_clauses.append(clause)
+    if not rules:
+        return None
+    return {"selector": selector, "default_field": target, "rules": rules, "source": "workorder:metric_rules", "clause": used_clauses[0], "clauses": used_clauses}
 
 
 def _extract_precision(clauses: Sequence[str], fields: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
@@ -1006,6 +1085,7 @@ def interpret_workorder(texts: Sequence[Mapping[str, str]], fields: Sequence[Map
         "missing_tokens": [],
         "canonical_unit": [],
         "row_filters": None,
+        "row_rules": None,
         "precision": None,
         "format_options": None,
         "output_columns": None,
@@ -1021,6 +1101,7 @@ def interpret_workorder(texts: Sequence[Mapping[str, str]], fields: Sequence[Map
     result["missing_tokens"] = _extract_missing_tokens(plain, fields)
     result["canonical_unit"] = _extract_canonical_unit(plain, fields)
     result["row_filters"] = _extract_row_filters(plain, fields)
+    result["row_rules"] = _extract_row_rules(plain, fields)
     result["precision"] = _extract_precision(plain, fields)
     result["format_options"] = _extract_format_options(plain)
     result["output_columns"] = _extract_output_columns(plain, fields)
@@ -1054,10 +1135,14 @@ def interpret_workorder(texts: Sequence[Mapping[str, str]], fields: Sequence[Map
         for item in result.get(key) or []:
             if item.get("clause"):
                 matched_clauses.add(_norm_text(item["clause"]))
-    for key in ("duplicates", "outliers", "row_filters", "precision", "format_options", "output_columns"):
+    for key in ("duplicates", "outliers", "row_filters", "row_rules", "precision", "format_options", "output_columns"):
         item = result.get(key)
-        if isinstance(item, Mapping) and item.get("clause"):
-            matched_clauses.add(_norm_text(item["clause"]))
+        if isinstance(item, Mapping):
+            if item.get("clause"):
+                matched_clauses.add(_norm_text(item["clause"]))
+            for c in item.get("clauses") or []:
+                if c:
+                    matched_clauses.add(_norm_text(c))
     unsupported_cue = re.compile(
         r"(?i)(?:remove|drop|delete|exclude|filter)\s+(?:the\s+)?(?:rows?|records?|entries?|observations?)\b|"
         r"\brow\s+filter|\bexclude\s+(?:records?|rows?)\b|\bkeep\s+only\s+rows?\b|\bcap\s+outliers?\b|\bwinsor\w*|"
@@ -1246,6 +1331,18 @@ def apply_workorder_to_plan(
     if rf and rf.get("require_nonempty"):
         plan["row_filters"] = {"require_nonempty": list(rf["require_nonempty"])}
         add_rule("WO-ROW-FILTER", "Exclude rows that fail explicit workorder row requirements (e.g. missing key); excluded rows remain auditable.", rf.get("clause", ""))
+    rr = interpretation.get("row_rules")
+    if rr and rr.get("rules"):
+        existing = plan.get("row_rules") if isinstance(plan.get("row_rules"), Mapping) else {}
+        merged_rules = dict(existing.get("rules") or {})
+        merged_rules.update(rr.get("rules") or {})
+        plan["row_rules"] = {
+            "selector": rr.get("selector") or existing.get("selector"),
+            "default_field": rr.get("default_field") or existing.get("default_field"),
+            "rules": merged_rules,
+        }
+        add_rule("WO-METRIC-RULES", "Apply per-metric (row-level) unit/QC/LOD rules selected by a metric/analyte column.", rr.get("clause", ""))
+        interpretation["notes"].append("Per-metric row rules configured for: " + ", ".join((rr.get("rules") or {}).keys()))
 
     # --- output columns ---------------------------------------------------
     oc = interpretation.get("output_columns")

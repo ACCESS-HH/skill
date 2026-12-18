@@ -66,8 +66,10 @@
 - `encoding`: `auto`（默认）或明确字符集，如 `utf-8`、`utf-8-sig`、`cp1252`、`gb18030`。
 - `delimiter`: 省略时自动嗅探；有 `,` `;` `\t` `|`。
 - `format`: `csv` / `tsv` / `json` / `xlsx`；通常由扩展名推断。
-- `sheet`: xlsx 的页名或页序号（0 起始）。
-- `header_row`: 表头在矩阵中的 0 起始行号。
+- `sheet`: xlsx 的页名或页序号（0 起始）；省略时 v3 自动选择非空单元最多的数据 sheet。
+- `header_row`: 表头在矩阵中的 0 起始行号（显式指定后不再自动跳过标题行）。
+- `header_rows`: 可选；v3 支持两行分组表头合并（省略时自动检测），空白单元格按前向填充后再组合。
+- `table` / `query`: SQLite 表名或只读 SELECT（`query`）；默认首个用户表。
 - `json_path`: JSON 文件中指向表格的路径（如 `data.rows`）。
 - `skip_lines`: 在读 CSV 前丢弃的物理行数（一般不用）。
 
@@ -294,4 +296,36 @@ python3 scripts/science_clean.py verify --case /input/case.json --result /app/ou
 - `anomalies`: 计数现在按**唯一单元格**统计；`summary.outlier_flagged_cells == outlier_screening.flags`。统计离群仍只标记，不删除/盖帽。
 - 默认结果新增 `cleaned_columns`、`methodology`、`audit_trail`、`duplicate_records`、`unit_conversions`、`quality_checks`、`source_files`、`row_filters`、`workorder_interpretation`，并可被 `required_fields` 直接检查。
 - 严格文件别名：未知 `.csv` 不再静默复制为 `cleaned.csv`；只做语义明确的别名（如 `cleaned_data.csv`→clean、`audit_log.csv`→audit、`quality_report.csv`→issue_counts、`quality_report.md`→md）；无法映射的文件进入 `contract_file_gaps` / `partial`。
-- 尚未内置自动化：多行表头、合并单元格、多 sheet 自动合并、PDF/OCR 抽取、按 metric 值的行级 unit/QC/LOD 规则、`.xlsx` 输出、统计离群删除/盖帽。相关条款会在 unresolved/uncertainties 如实记录；不要伪造完成。
+- 尚未内置自动化：3+ 行表头、多 sheet 自动纵向合并、旧 `.xls`、百分比格式单元、PDF/OCR 抽取、统计离群删除/盖帽。相关条款会在 unresolved/uncertainties 如实记录；不要伪造完成。
+
+## 12. v3.0.0 新增：行级 per-metric 规则、xlsx 与契约
+
+### `row_rules`（long table）
+当表为 `metric/analyte/pollutant/parameter` + `value/measurement/concentration` 等长表时，可按 metric 值逐行覆盖 unit/QC/LOD/precision：
+
+```json
+"row_rules": {
+  "selector": "metric",
+  "default_field": "value",
+  "rules": {
+    "PM2.5": {"field": "value", "unit": {"from": "µg/m3", "to": "mg/m3"},
+               "qc": {"min": 0, "max": 500, "unit": "µg/m3", "on_violation": "keep"}},
+    "PM10":  {"field": "value", "unit": {"from": "µg/m3", "to": "mg/m3"},
+               "qc": {"min": 0, "max": 150, "unit": "µg/m3"}}
+  }
+}
+```
+
+- `draft-plan` 自动识别：工单 `For PM2.5 use 0-500 µg/m3` 等范围条款；结构化 `qc_rules`/`unit_rules` 中带 `metric`/`analyte` 键或按 metric 值键控的条目；两者会合并。
+- 应用时：选择器值来自清洗后的 `metric` 文本；该行 unit 先按规则/行单位列换算到目标，QC 边界按规则单位换算到目标尺度（`500 µg/m3 → 0.5 mg/m3`）；LOD 亦支持 `lod_unit`；`cell.rule_refs` 含 `ROW-RULE`。
+- 无法识别选择器/数值目标时：工单条款进入 `unresolved`；结构化规则保持可见但不会被错误套到全表 `value`。非标准列名请手工写 `row_rules.selector`/`default_field`。
+
+### xlsx 输入
+- `source.sheet` 可指定名称/索引；未指定时自动选择非空单元最多的数据 sheet（README/Notes/cover/metadata 等命名降权），`result.table.sheet` 与 `source` 会记录实际 sheet。
+- `source.header_rows`（默认自动检测两行）把分组表头与子表头合并为 `PM2.5 | µg/m3` 形式；空位按前向填充处理合并单元格；`table.issues` 记录 `combined_header_rows`。3+ 行表头建议显式预处理或扩展 `header_rows` 逻辑。
+- `inspect` 的 xlsx 文件条目列出 `sheets[]`（name/header/first_rows）与自动 `xlsx_sheet`；日期单元格按日期处理。
+- 契约要求 `.xlsx`（如 `cleaned.xlsx`）时由对应 CSV 生成同内容工作簿；`rules.csv` 由 `rules_applied.json` 的 `generated_rules` 生成；均记入 `contract_file_aliases`。
+
+### 宽表 per-field 与窄表 per-metric 判定
+- 若 `for PM2.5 use 0-500 µg/m3` 中的 `PM2.5` 匹配到字段（含合并表头 `PM2.5 | µg/m3` 的 base name），按列级 QC 应用，且只作用于数值字段（排除 `qc_flag` 等字符串列）。
+- 若 `PM2.5` 不是字段而是表内 metric 值，则进入 `row_rules`，按行选择；两者不会把 long table 的范围误套到全表。

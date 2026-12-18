@@ -1,8 +1,8 @@
 # Data quality report — SYNTHETIC-001
 
 Status: **completed**  
-Generated: 2026-12-18T12:15:39Z  
-Tool: science_clean.py v2.0.0
+Generated: 2026-12-18T12:43:01Z  
+Tool: science_clean.py v3.0.0
 
 ## Overview
 - Input rows: 11
@@ -48,6 +48,7 @@ This is a statistical screening only; flagged values were not deleted, capped, o
 ## Table integrity
 
 - path: D:\deepseek 工作区\scientific-data-cleaning-v2\examples\raw_table.csv
+- sheet: None
 - encoding: utf-8
 - delimiter: ;
 - format: csv

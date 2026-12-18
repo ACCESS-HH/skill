@@ -1,4 +1,4 @@
-science_clean.py v2.0.0 run
+science_clean.py v3.0.0 run
 case_id=SYNTHETIC-001
 plan_dir=D:\deepseek 工作区\scientific-data-cleaning-v2\examples
 source=D:\deepseek 工作区\scientific-data-cleaning-v2\examples\raw_table.csv

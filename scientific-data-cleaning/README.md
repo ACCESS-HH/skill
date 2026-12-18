@@ -1,8 +1,10 @@
 # Scientific Data Cleaning Skill — 使用与方法说明
 
-版本：**2.0.0**（计划格式 `science-clean-plan/1`，结果格式 `science-clean-result/1`）
+版本：**3.0.0**（计划格式 `science-clean-plan/1`，结果格式 `science-clean-result/1`）
 
-> v2.0.0 关键变化：新增 `scripts/workorder_rules.py`，默认把**显式自由文本工单**保守解释为单位换算、精确/主键去重、QC/LOD、行过滤、输出列、舍入/小数格式、canonical unit，并逐条报告 unresolved；新增多表 **concat / join 跨表对齐**（`additional_sources`）、**SQLite** 输入、标题行/空行/重复表头/脚注行版式恢复、行级单位列换算、单位表扩展至 **71 个单位 / 718 条有序换算**（含 `µg/m3`、`mg/kg`、`ppm/ppb` 等），以及更多输出契约字段/严格文件别名。v1.1.0 的接口示例排除、内嵌字典、UTF-16/乱码修复、正确 `µg/mL→mg/L=1` 等全部保留。完整变更见下方“版本与维护”。
+> v3.0.0 关键变化（在 v2 基础上）：新增 **long table 按 metric 值分组的行级 unit/QC/LOD 规则**（`row_rules`，支持工单 `For PM2.5 use 0-500 µg/m3` 与结构化 `qc_rules`/`unit_rules` 中按 metric 键控的规则；逐行覆盖 unit/QC/LOD/precision）；xlsx 自动选择数据 sheet、自动/显式合并**两行分组表头**（合并单元格留下的空位自动前向填充）、保留单元格日期类型；输出契约新增 **`.xlsx`（cleaned/audit/issue/...）与 `rules.csv`** 语义别名；`For PM2.5 ...` 这类宽表字段作用域可正确落到合并表头字段。v2.0.0 的工单解释器、多表 concat/join、SQLite、版式恢复、71 单位/718 对单位表、cell 级护栏与契约字段全部保留。完整变更见下方“版本与维护”。
+
+> v2.0.0：新增 `scripts/workorder_rules.py`，默认把**显式自由文本工单**保守解释为单位换算、精确/主键去重、QC/LOD、行过滤、输出列、舍入/小数格式、canonical unit，并逐条报告 unresolved；新增多表 **concat / join 跨表对齐**（`additional_sources`）、**SQLite** 输入、标题行/空行/重复表头/脚注行版式恢复、行级单位列换算、单位表扩展至 **71 个单位 / 718 条有序换算**（含 `µg/m3`、`mg/kg`、`ppm/ppb` 等），以及更多输出契约字段/严格文件别名。v1.1.0 的接口示例排除、内嵌字典、UTF-16/乱码修复、正确 `µg/mL→mg/L=1` 等全部保留。
 
 这是一个为「科研数据清洗与处理」任务制作的可调用 Skill。它把一次科研表格清洗拆成**可读计划 → 确定性执行 → 逐字段审计 → 机械自检**四步，重点解决：
 
@@ -30,7 +32,8 @@
 │   └── workorder_rules.py         # 显式自由文本工单解释器
 ├── tests/
 │   ├── selftest.py                # 离线合成自检（非官方案例数据）
-│   └── test_v2_features.py        # 工单/多表/SQLite/版式回归（非官方案例）
+│   ├── test_v2_features.py        # 工单/多表/SQLite/版式回归（非官方案例）
+│   └── test_v3_features.py        # 行级 per-metric 规则/xlsx/契约别名回归（非官方案例）
 └── examples/
     ├── README.md                  # 合成示例说明（非正式案例结果）
     ├── case.json / raw_table.csv / data_dictionary.csv / workorder.md / plan.json
@@ -63,7 +66,7 @@ python3 scripts/science_clean.py verify --case /input/case.json --result /app/ou
 python3 -B tests/selftest.py
 ```
 
-`tests/selftest.py` 在临时目录生成合成输入（不依赖官方隐藏案例），覆盖：示例文件不被误选、内嵌字典、U+2212 负号/真值 0、正确单位系数、结构化/外置规则文件、LOD、UTF-16（无 BOM）、表头乱码、嵌套输出契约与文件别名，以及随包示例/auto 模式；当前 **68 项断言**。`tests/test_v2_features.py` 另有 23 项 v2 回归，覆盖工单解释（行内单位列/精确去重/canonical unit/缺口语义）、多表 concat+join、SQLite、标题/空行/重复表头/脚注恢复。任何失败都会以非 0 退出。
+`tests/selftest.py` 在临时目录生成合成输入（不依赖官方隐藏案例），覆盖：示例文件不被误选、内嵌字典、U+2212 负号/真值 0、正确单位系数、结构化/外置规则文件、LOD、UTF-16（无 BOM）、表头乱码、嵌套输出契约与文件别名，以及随包示例/auto 模式；当前 **68 项断言**。`tests/test_v2_features.py` 另有 **23 项** v2 回归，覆盖工单解释（行内单位列/精确去重/canonical unit/缺口语义）、多表 concat+join、SQLite、标题/空行/重复表头/脚注恢复。`tests/test_v3_features.py` 另有 **17 项** v3 回归，覆盖 long table 行级按 metric 的 unit/QC、工单 `For PM2.5 ...`、结构化 `qc_rules`/`unit_rules` 键控 metric、xlsx 多 sheet/两行表头合并、`.xlsx`/`rules.csv` 契约别名。任何失败都会以非 0 退出。
 
 ## 输入
 
@@ -130,8 +133,8 @@ python3 -B tests/selftest.py
 
 - 不做 PDF/OCR 抽取；引擎处理“实际提供的表格”。需要从 PDF 取数时先另做抽取并保留页码证据。
 - 多表自动对齐仅在工单/task 明确要求 merge/join 时触发；同构表 concat、互补表按共同主键 left join。无法推断连接键、外连接缺失、多行匹配等需人工审阅 `additional_sources`/`joins`；复杂多表适配器仍可作为案例扩展。
-- xlsx 目前只读取指定 sheet（默认首个），不自动枚举/合并多 sheet，也不自动合并多行表头/合并单元格；这些情况需手工设置 `source.sheet`/`header_row` 或在适配器中处理。
-- 逐指标行级规则（long table 的 metric + value，其中 unit/QC/LOD 按 metric 值不同）尚未内置；工单中这类条款会进入 `workorder_interpretation.unresolved`，需在 plan/适配器中显式处理。列级/表头单位规则与工作簿中 per-field 规则已支持。
+- xlsx：自动选择非空单元最多的数据 sheet（Notes/README 类命名降权）；自动/显式合并**两行**分组表头并前向填充合并单元格空位；日期单元格按 ISO 日期处理。仍需显式配置的边界：3 行及以上表头（`source.header_rows` 仅内置两行组合；可先在适配器合并）、多 sheet 自动纵向合并、旧 `.xls`、百分比格式单元格（按底层数值读取）、数据区合并单元格、图表/公式重算。
+- long table 行级规则：自动识别 metric/analyte/pollutant/parameter 等选择列 + value/measurement/concentration 等数值列，支持工单 `For PM2.5 use 0-500 µg/m3` 与结构化 `qc_rules`/`unit_rules` 的 metric 键控条目；也可在 plan 手工写 `row_rules`。非标准命名（无上述语义列名/多个数值列且无 value 类列）需手工指定 `row_rules.selector/default_field`；无法自动识别时条款会进入 unresolved。
 - 不做插补、统计建模、假设检验、总体推断、因果判断、实验设计或出版级图表；这些属于题目范围之外。
 - 数值/日期解析覆盖常见科研格式，但极端格式（自定义区间、非标准历法、时间区间）需显式适配器。
 - `robust_z`/IQR 是诊断而非错误判定；小样本/偏态/删失数据下不可靠，必须结合 QC 与领域知识。
@@ -139,7 +142,8 @@ python3 -B tests/selftest.py
 
 ## 版本与维护
 
-- 版本：2.0.0（2026-12）。计划/结果格式版本见各 JSON 的 `schema_version`。
+- 版本：3.0.0（2026-12）。计划/结果格式版本见各 JSON 的 `schema_version`。
+- v3.0.0 变更：long table per-metric 行级 unit/QC/LOD（工单 + 结构化 + 手工 `row_rules`）；xlsx 自动数据 sheet、两行分组表头合并/前向填充、日期保留；输出契约 `.xlsx` 与 `rules.csv` 别名；宽表 `For PM2.5 ...` 对合并表头字段的作用域与数值字段过滤；新增 17 项 v3 回归。
 - v2.0.0 变更：新增工单解释器（clause 级 disposition/unresolved）、多表 concat/join、SQLite、标题/空行/重复表头/脚注布局恢复、行内单位列换算、单位表扩展（71 单位/718 对）、缺失语义/前导零/日期补造/脚注上标/Na 分类等 cell 级护栏、更完整契约字段与严格文件别名、报告与最终 checks 同步、行过滤/精确去重/输出列/舍入/小数格式。保持 v1.1.0 全部已验证能力。
 - v1.1.0 变更：修正单位表中两个错误换算；主表/字典选择排除 `case.json` 自身与 `interface-example`；修复内嵌字典崩溃；自动吸收结构化规则/外置规则文件；支持 `lod`、无 BOM UTF-16、表头编码修复、U+2212/NFKC 缺失码归一；递归契约字段/文件检查与显式别名；`verify` 重查契约。
 - 维护要点：任何规则字段变更应同步更新 `SKILL.md`、`references/plan_schema.md` 和 `examples/`；修改引擎后重跑示例并确认 `verification_passed=true`。

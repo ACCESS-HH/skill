@@ -12,7 +12,7 @@ description: >-
 
 # 科研数据清洗与处理
 
-本 Skill 把一个**由数据字典、单位/QC 规则、清洗工单及输出契约描述的真实科研表格任务**，变成一次可复跑、可逐字段核对的清洗运行。核心引擎是本目录下的 `scripts/science_clean.py`（仅使用 Python 标准库；`.xlsx` 需要 openpyxl，YAML 规则文件需要 PyYAML），`scripts/workorder_rules.py` 负责把**显式自由文本工单**保守解释成 plan 规则（单位、去重、QC/LOD、行过滤、输出列、舍入/小数格式等），并逐条记录已应用/未解决项。v2.0.0 还支持 SQLite 输入、多表 concat/join 对齐、标题/空行/重复表头/脚注布局恢复和更完整的输出契约字段。
+本 Skill 把一个**由数据字典、单位/QC 规则、清洗工单及输出契约描述的真实科研表格任务**，变成一次可复跑、可逐字段核对的清洗运行。核心引擎是本目录下的 `scripts/science_clean.py`（仅使用 Python 标准库；`.xlsx` 需要 openpyxl，YAML 规则文件需要 PyYAML），`scripts/workorder_rules.py` 负责把**显式自由文本工单**保守解释成 plan 规则（单位、去重、QC/LOD、行过滤、输出列、舍入/小数格式等），并逐条记录已应用/未解决项。v3.0.0 支持 long table **按 metric 值的行级 unit/QC/LOD 规则**、xlsx 自动选择数据 sheet 与两行分组表头合并、输出契约 `.xlsx`/`rules.csv` 别名；并保留 v2 的 SQLite 输入、多表 concat/join 对齐、标题/空行/重复表头/脚注布局恢复和更完整的输出契约字段。
 
 **适用**：科研汇总表/文献转录表/仪器导出表的缺失值与检出限、异常值筛选、重复记录、编码/单位/数字格式转换、逐字段质量报告、原始值/变更审计。  
 **不适用**：替代原始实验、统计建模/显著性检验、凭空填补缺失、推断总体参数、编造数据或来源。
@@ -46,6 +46,7 @@ description: >-
 | `examples/` | 一组**合成**输入、调用方式和示例输出（非正式案例） |
 | `tests/selftest.py` | 离线合成自检（基础能力；可用 `python3 -B tests/selftest.py` 运行；非官方评分证据） |
 | `tests/test_v2_features.py` | v2 功能回归（工单解释、跨表对齐、SQLite、版式恢复；非官方评分证据） |
+| `tests/test_v3_features.py` | v3 功能回归（per-metric 行级规则、xlsx 多 sheet/两行表头、契约别名；非官方评分证据） |
 
 ## 快速开始（在官方运行环境中）
 
@@ -111,7 +112,7 @@ python3 "$SKILL_DIR/scripts/science_clean.py" auto \
 
 ### 3. 生成计划并核对自动规则
 
-- `draft-plan` 会读取字典并推断字段类型/单位/QC，给出 `key_candidates`；同时自动吸收结构化 `unit_rules`/`qc_rules`/`limits`/规则文件中的字段级规则（字段带 `RULE-AUTO`），并默认运行 `workorder_rules.py` 解析显式工单（单位、精确/主键去重、QC/LOD、行过滤、输出列、舍入/小数格式、canonical unit）。未支持或无法映射的条款必须进入 `workorder_interpretation.unresolved`；值映射/复杂派生/多行表头/sheet 等请先人工确认后写入 plan。可用 `--no-workorder` 关闭自动解释。
+- `draft-plan` 会读取字典并推断字段类型/单位/QC，给出 `key_candidates`；同时自动吸收结构化 `unit_rules`/`qc_rules`/`limits`/规则文件中的字段级规则（字段带 `RULE-AUTO`），并默认运行 `workorder_rules.py` 解析显式工单（单位、精确/主键去重、QC/LOD、行过滤、输出列、舍入/小数格式、canonical unit）。未支持或无法映射的条款必须进入 `workorder_interpretation.unresolved`；v3 会同时读取结构化 `qc_rules`/`unit_rules` 中按 metric 键控的条目并生成 `row_rules`（long table），xlsx 自动选数据 sheet、自动合并两行分组表头；仍建议人工核对 `row_rules`/`source.sheet`/`source.header_rows` 与 unresolved。值映射/复杂派生/3+ 行表头/多 sheet 纵向合并等请先人工确认后写入 plan。可用 `--no-workorder` 关闭自动解释。
 - 对每个字段核对 `name`、`source`/`source_columns`、`type`、`unit`、`missing_tokens`、`qc`、`lod`、`required`、`rule_refs`。若自动字段与工单冲突，以工单/字典为准并记录依据。
 - 把工单规则编号写进字段的 `rule_refs` 和 `plan.rules`；这是逐字段核对时定位规则的依据。
 - 若 `plan_notes` 提到只看得到示例、规则文件未应用或 source 有疑点，先解决再继续。
@@ -169,7 +170,7 @@ python3 "$SKILL_DIR/scripts/science_clean.py" auto \
 - **区间值（1.2–1.4）或 ± 不确定度**：不会擅自取中点。数值字段遇到区间会置空并标记 `interval_not_scalar`；± 会保留中心值并标记 `uncertainty_present`，原始文本在 `audit.csv`。如果工单要求拆成上下界，先按工单另行解析，不要在不经说明的情况下把区间压成标量。
 - **小数/千分位歧义**：默认按约定启发式解析并在 flags 中记录 `decimal_separator_assumed`/`thousands_separator_assumed`；工单若规定，必须在 plan 的 `parse` 中显式设置并复核。
 - **额外软件依赖**：CSV/TSV/JSON/SQLite 只需 Python 标准库；xlsx 需要 openpyxl；YAML 规则文件需要 PyYAML。缺失时如实汇报，不编造转换结果。
-- **新版边界**：SQLite 输入默认读取用户表/首个表，可用 `source.table` 指定；多表自动用于工单明确要求合并的场景；xlsx 仍只读指定 sheet（默认首个），多行表头/合并单元格/多 sheet 自动对齐、PDF/OCR 抽取、按 metric 值分组的行级 unit/QC/LOD 规则尚未内置，遇到时在 plan/`additional_sources`/适配器中显式处理，并在 `workorder_interpretation.unresolved`/`uncertainties` 如实记录。
+- **新版边界**：SQLite 输入默认读取用户表/首个表，可用 `source.table` 指定；多表自动用于工单明确要求合并的场景；xlsx 自动选数据 sheet、合并两行分组表头（3+ 行/多 sheet 纵向合并/旧 `.xls`/百分比单元仍需适配器）；long table 行级 unit/QC/LOD 支持标准 metric+value 命名，非标准命名需手工 `row_rules`；PDF/OCR 抽取仍不在引擎内。遇到边界情况在 plan/`additional_sources`/适配器中显式处理，并在 `workorder_interpretation.unresolved`/`uncertainties` 如实记录。
 
 ## 工单要求的额外分析（统计量/图表/数据库查询/统计假设）
 
