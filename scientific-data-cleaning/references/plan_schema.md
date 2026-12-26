@@ -51,7 +51,7 @@
 | `rules` | 案例规则/工单规则元数据，见 §8。 |
 | `result_extra` | 把案例要求的额外字段填入 `result.json`，支持 `{{summary.rows_out}}` 占位符。 |
 | `result_template_path` | 存放额外结果字段的 JSON 模板（同样支持占位符）。 |
-| `result_status` | 可选 `"partial"` / `"failed"`；用于主动声明部分完成。v2 的 `auto` 在工单条款全部处理、契约满足且验证通过时可 `completed`，否则自动保持 `partial`。 |
+| `result_status` | 可选 `"partial"` / `"failed"`；用于主动声明部分完成。`auto` 在工单条款全部处理、契约满足且验证通过时输出 `status: "complete"`，否则自动保持 `partial`。 |
 | `limitations` | 字符串或列表，合并进 `result.json.limitations`。 |
 | `workorder_summary` | 任意 JSON，写入 `result.json.workorder`（如条款摘要、来源定位）。 |
 
@@ -133,7 +133,7 @@
 - 判缺失前先做 NFKC 兼容归一与 U+2212 负号归一，因此 `−999` 与 `-999`、全角数字与 ASCII 数字同等处理。
 - 真值 `0` 永远不会被默认当缺失。
 - **任何情况下都不会插补**。缺失/无效输出的清洗值为空字符串，并写 `missing:<reason>` / `invalid:<reason>` 到 `_flags`。
-- `±` 只保留中心值并标记 `uncertainty_present`，原始文本保存在审计；区间（`1.2–1.4`）不会自动压成标量，数值字段会置空并标记 `interval_not_scalar`。
+- v4 默认保留 `±`/区间记法：`±` 输出 `central ± uncertainty`，区间输出 `a–b` 并在单位换算时换算端点/中心（仿射单位下 SD/宽度/不确定度仅缩放）；`audit.csv` 保留原文。可用字段选项 `preserve_intervals:false` / `preserve_uncertainty_notation:false` 恢复旧行为（区间置空/只留中心值）。
 
 ## 3. `unit`
 
@@ -143,7 +143,7 @@
 "unit": {"from": "µg/mL", "to": "mg/L", "factor": "1", "offset": "0"}
 ```
 
-- `from` + `to` 不写 `factor` 时，查 `references/unit_conversions.csv`（大小写敏感的常见单位别名会先规范化，如 `ug/mL`→`µg/mL`）。该表按质量/体积/物质的量/质量分数等基准单位生成，当前 71 个单位、718 条有序换算（`µg/mL → mg/L` 为 `1`，`µg/L → mg/L` 为 `0.001`，含 `µg/m3`、`mg/kg`、`ppm/ppb` 等），并带温度偏移；找不到则保持原值并标记 `unit_conversion_unresolved`。
+- `from` + `to` 不写 `factor` 时，查 `references/unit_conversions.csv`（大小写敏感的常见单位别名会先规范化，如 `ug/mL`→`µg/mL`）。该表按质量/体积/物质的量/质量分数等基准单位生成，当前 78 个单位、752 条有序换算（`µg/mL → mg/L` 为 `1`，`µg/L → mg/L` 为 `0.001`，含 `µg/m3`、`mg/kg`、`ppm/ppb`、功率与 °F 等），并带温度偏移；找不到则保持原值并标记 `unit_conversion_unresolved`。
 - 只提供 `to` + `factor`（不给 `from`/`from_column`）时，`factor` 被当作显式乘数（审计中从单位记为 `declared_factor`）；因子必须由工单/字典给出，不能凭空猜。
 - `from_column` 指向同一行中给出单位的列（可以是输出字段名或原始列名）。常见写法：
 
@@ -166,7 +166,7 @@
 ```
 
 - 数值字段在单位换算后检查 min/max；`allowed` 对字符串/数值都可用（大小写不敏感）。
-- `on_violation`：`keep`（默认，保留数值并标记 `qc_violation:...`）、`blank`（清空清洗值但保留审计）、`cap`（仅对数值，按越界的 min/max 盖帽）。
+- `on_violation`：`blank`（默认：清空清洗值但保留原值与审计）、`keep`（保留数值并标记 `qc_violation:...`，适用于“flag only/do not delete”工单）、`cap`（仅对数值，按越界的 min/max 盖帽）。工单/规则明确 `flag`/`keep` 时使用 `keep`；未声明动作时默认 `blank`。
 - `required` 缺失/无效时加 `required_field_missing`。
 - 统计离群与 QC 是两套证据：QC 是字段的物理/规则上下限，统计筛选是分布诊断，两者都会出现在字段摘要中。
 
@@ -287,7 +287,7 @@ python3 scripts/science_clean.py verify --case /input/case.json --result /app/ou
 - `missing_tokens`（可按字段 scope 设置）；
 - `outlier`（flag-only；显式统计离群删除/盖帽暂不自动执行并报告 unresolved）。
 
-每条 clause 的原文、来源与处理结果均写入 `plan.workorder_interpretation`；未处理/无法映射的进入 `unresolved`，并有 `unsupported_clause`/`unmapped_scope` 等 kind。`--no-workorder` 可关闭解释。`auto` 只有在无 unresolved、无契约 gap 且验证通过时才可能 `completed`。
+每条 clause 的原文、来源与处理结果均写入 `plan.workorder_interpretation`；未处理/无法映射的进入 `unresolved`，并有 `unsupported_clause`/`unmapped_scope` 等 kind。`--no-workorder` 可关闭解释。`auto` 只有在无 unresolved、无契约 gap 且验证通过时才可能 `complete`。
 
 ### 其他新增
 - `source` 支持 SQLite：`{"path":"data.sqlite","table":"measurements"}`（默认首个用户表；可用 `query` 只读 SELECT）。自动跳过标题/空行/重复表头/脚注行并在 `table.issues` 记录 `auto_header_row`、`skipped_*`。
@@ -329,3 +329,23 @@ python3 scripts/science_clean.py verify --case /input/case.json --result /app/ou
 ### 宽表 per-field 与窄表 per-metric 判定
 - 若 `for PM2.5 use 0-500 µg/m3` 中的 `PM2.5` 匹配到字段（含合并表头 `PM2.5 | µg/m3` 的 base name），按列级 QC 应用，且只作用于数值字段（排除 `qc_flag` 等字符串列）。
 - 若 `PM2.5` 不是字段而是表内 metric 值，则进入 `row_rules`，按行选择；两者不会把 long table 的范围误套到全表。
+
+## 13. v4.0.0 新增：契约五形状、unit_col/仿射、±/区间、per_metric_rules
+
+### 输出契约（`output_contract`）
+支持：list-of-`{"key"/"name", "value"/"file"/"path", "type", "description"}`；dict-of-specs `{field: {file, type}}`；plain mapping `{field: "file.csv"}`；JSON Schema `{properties, required}`；`file_map`+`fields`；`result`/`schema`/`output_contract` 包装。解析结果同时用于：
+- 必需文件：语义明确的文件名自动生成（clean/audit/change/record_status/quality/rule/raw_snapshot/...；CSV/TSV/PSV、`.xlsx`、`.jsonl`、`.json`、`.md`）；`change_log.jsonl` 由 changes.csv 转 JSONL，`rules.csv` 由 rules_applied 生成，`rules_manifest.json` 由 rules_applied 复制/别名；
+- 顶层字段：文件项把 `result[field]` 指向实际相对路径（并保留 `*_detail` 对象）；对象/数组项按声明类型返回结构化值（如 `quality_report` object 返回 `quality`+dup/outlier，`field_issues` array 返回 `quality.per_field`）；常见数值/路径别名自动映射；无文件且无法映射的字段仍进 `contract_gaps`，不伪造；
+- 新增默认字段：`per_metric_quality`/`per_metric_summary`、`row_counts`、`cleaned_records`（前 2000 行）、`cleaned_tables`、`case_status`（complete/partial/failed）等。
+
+### 字典/规则字段（JSON/YAML/CSV/Markdown/XLSX）
+字典每项新增识别：`source_col`（实际源列）、`unit_col`（行内单位列，逐行换算并把单位列同步到目标单位）、`target_unit`、`valid_range`（`"200 to 400"`/`[0,14]`）、`semantics`（`absolute`/`standard_deviation`/`width` 等，仿射安全：SD/宽度只乘系数不加偏移）、`missing_sentinels`（顶层全局缺失词表）；`missing_sentinels` 也可在 `case.json` 顶层。Markdown 管道表与 XLSX 的表可作为字典/QC 规则表（中英文表头映射）；`per_metric_rules` 按 metric 值键控生成 `row_rules`，同时输出 `per_metric_quality`。
+
+### `±` 与区间
+- 默认 `preserve_intervals:true`、`preserve_uncertainty_notation:true`：`20–25` 保留为 `20–25`（换算后 `293.15–298.15`）；`30 ± 0.6` 保留为 `30 ± 0.6`（换算后 `303.15 ± 0.6`；仿射单位下中心加偏移、不确定度只乘系数）。`audit.csv` 保存原文本，`cell` 保留 `interval`/`uncertainty`；数值统计仍取中心值，`decimal` 为 `None` 的区间不参与均值/离群。
+- 如需只保留中心值或把区间置空/拆分，请在 plan 显式设 `preserve_uncertainty_notation:false` / `preserve_intervals:false` 或使用适配器；不要在未说明时压成标量。
+
+### 其他
+- 单位表新增功率（`µW/mW/W/kW/MW/GW`，大小写敏感）与 `°F/°C/K` 换算，共 78 单位/752 对；`unit_col` 行内单位列换算后同步输出单位列。
+- 长表 robust-z/IQR 自动按 metric 选择列分组，避免跨 metric 误报离群。
+- 仍非自动：3+ 行表头、多 sheet 纵向合并、旧 `.xls`、百分比格式、PDF/OCR、统计离群删除/盖帽、±/区间自动拆列。

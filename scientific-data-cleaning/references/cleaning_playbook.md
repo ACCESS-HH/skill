@@ -47,7 +47,7 @@
 
 ## 5. QC 边界与统计离群
 
-- 物理/QC 边界来自字典、仪器规格、工单或领域规则。`qc.on_violation` 默认 `keep`（仅标记），不要擅自盖帽/置空。
+- 物理/QC 边界来自字典、仪器规格、工单或领域规则。`qc.on_violation` 默认 `blank`（置空但保留原值与审计）；工单/规则明确 `flag`/`keep` 时用 `keep`；`cap` 仅在明确要求时使用。统计离群始终只标记。
 - 统计筛选（robust z、IQR）只回答“在给定样本里这个值离群”，不回答“这个值是错误”。在 n 小、偏态、删失多时尤其不可靠；必须报告方法、阈值和 `min_n`，且不删除。
 - 分组统计要按基质/指标/仪器批次分组；不要把不同量纲混在同一组算 MAD。
 - 报告同时给出 QC 标记数与统计筛选标记数，并说明二者不可互相替代。
@@ -90,5 +90,5 @@
 - **long table（metric + value）**：先确认选择列（metric/analyte/pollutant/parameter）与数值列（value/concentration/...）；看 `draft-plan` 的 `row_rules` 是否包含每个 metric 的 unit/QC/LOD；看 `audit.csv` 的 `rule_refs` 是否有 `ROW-RULE`，并确认每行 QC 使用的是该行 metric 的边界。
 - **宽表 + 合并表头**：确认 xlsx 选中了正确 sheet（`result.table.sheet`），合并表头变成 `PM2.5 | µg/m3` 这类列名；工单 `For PM2.5 ...` 应落到数值列而不是 `qc_flag`/字符串列；检查 `table.issues` 是否记录 `combined_header_rows`。
 - **xlsx 契约**：若 `output_contract` 要求 `cleaned.xlsx`/`rules.csv`，检查 `contract_file_aliases` 与文件内容；`rules.csv` 来自 `rules_applied.json.generated_rules`，不是空壳。
-- **未解决项**：`workorder_interpretation.unresolved` 为空才考虑 `completed`；若存在 `for <metric>` 无法匹配 selector/数值列、3+ 行表头、多 sheet 合并等，保持 `partial` 并在汇报中说明。
+- **未解决项**：`workorder_interpretation.unresolved` 为空才考虑 `complete`；若存在 `for <metric>` 无法匹配 selector/数值列、3+ 行表头、多 sheet 合并等，保持 `partial` 并在汇报中说明。
 - **不要**把 long table 的 metric 边界误套全表；不要因为 `qc_flag` 等字符串列也含 metric 名就把它当数值目标。

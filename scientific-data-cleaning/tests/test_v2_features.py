@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Self-contained regression tests for v2.0.0 features.
 
 Run with:
@@ -129,7 +129,7 @@ def main():
             ),
         }
         result1, out1, _ = run_auto(tmp, "workorder", files1, case1)
-        check(result1["status"] == "completed", "workorder: completed status")
+        check(result1["status"] == "complete", "workorder: completed status")
         check((result1["summary"]["rows_in"], result1["summary"]["rows_out"]) == (5, 4), "workorder: 5 -> 4 rows")
         dkey1 = result1["duplicates"]["key"]
         check(dkey1[:2] == ["sample_id", "analyte"] and dkey1[-1] == "date" and any("unit" in k for k in dkey1), "workorder: canonical-unit dedupe key")

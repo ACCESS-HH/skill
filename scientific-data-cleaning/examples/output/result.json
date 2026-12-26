@@ -1,7 +1,7 @@
 {
   "schema_version": "science-clean-result/1",
   "case_id": "SYNTHETIC-001",
-  "status": "completed",
+  "status": "complete",
   "summary": {
     "rows_in": 11,
     "rows_out": 10,
@@ -232,6 +232,109 @@
       }
     ]
   },
+  "cleaned_records": [
+    {
+      "sample_id": "S1",
+      "analyte": "Glucose",
+      "value_mg_L": "5.20",
+      "unit": "mg/L",
+      "unit_original": "mg/L",
+      "date": "2024-01-02",
+      "note": ""
+    },
+    {
+      "sample_id": "S2",
+      "analyte": "Glucose",
+      "value_mg_L": "",
+      "unit": "mg/L",
+      "unit_original": "mg/L",
+      "date": "2024-01-02",
+      "note": "not detected"
+    },
+    {
+      "sample_id": "S3",
+      "analyte": "Glucose",
+      "value_mg_L": "0",
+      "unit": "mg/L",
+      "unit_original": "mg/L",
+      "date": "2024-01-03",
+      "note": "true zero"
+    },
+    {
+      "sample_id": "S4",
+      "analyte": "Glucose",
+      "value_mg_L": "",
+      "unit": "mg/L",
+      "unit_original": "mg/L",
+      "date": "2024-01-03",
+      "note": "sentinel"
+    },
+    {
+      "sample_id": "S5",
+      "analyte": "Glucose",
+      "value_mg_L": "12.3",
+      "unit": "mg/L",
+      "unit_original": "mg/L",
+      "date": "2024-01-04",
+      "note": "scientific notation"
+    },
+    {
+      "sample_id": "S6",
+      "analyte": "Glucose",
+      "value_mg_L": "",
+      "unit": "mg/L",
+      "unit_original": "mg/L",
+      "date": "2024-01-04",
+      "note": "blank"
+    },
+    {
+      "sample_id": "S7",
+      "analyte": "Glucose",
+      "value_mg_L": "",
+      "unit": "mg/L",
+      "unit_original": "mg/L",
+      "date": "2024-01-05",
+      "note": "invalid"
+    },
+    {
+      "sample_id": "S8",
+      "analyte": "Glucose",
+      "value_mg_L": "250.0",
+      "unit": "mg/L",
+      "unit_original": "mg/L",
+      "date": "2024-01-06",
+      "note": "high"
+    },
+    {
+      "sample_id": "S9",
+      "analyte": "Glucose",
+      "value_mg_L": "1.23",
+      "unit": "mg/L",
+      "unit_original": "mg/L",
+      "date": "2024-01-07",
+      "note": "decimal comma"
+    },
+    {
+      "sample_id": "S10",
+      "analyte": "Glucose",
+      "value_mg_L": "1.200",
+      "unit": "mg/L",
+      "unit_original": "mg/L",
+      "date": "2024-01-08",
+      "note": "trailing zeros"
+    }
+  ],
+  "per_metric_quality": [],
+  "per_metric_summary": [],
+  "row_counts": {
+    "rows_in": 11,
+    "rows_out": 10,
+    "rows_excluded": 1,
+    "fields": 7
+  },
+  "cleaned_tables": [
+    "cleaned.csv"
+  ],
   "cleaned_columns": [
     "sample_id",
     "analyte",
@@ -356,7 +459,7 @@
       "id": "change_log_rows",
       "description": "changes.csv is populated from cell and duplicate decisions",
       "passed": true,
-      "detail": "23 change rows"
+      "detail": "33 change rows"
     },
     {
       "id": "contract_fields",
@@ -448,8 +551,8 @@
   "outputs": {
     "clean_table": {
       "path": "cleaned.csv",
-      "bytes": 1062,
-      "sha256": "0b9054fd919f9ed076c04e5597bce14ab2409c56a07b6bf990e72ad49e46facf"
+      "bytes": 1180,
+      "sha256": "8a9b074846f16871be65fa7212e532e41fe6948424213316a53d08448f121134"
     },
     "raw_snapshot": {
       "path": "raw_snapshot.csv",
@@ -458,18 +561,18 @@
     },
     "audit": {
       "path": "audit.csv",
-      "bytes": 9982,
-      "sha256": "e247c38c00944f0c910fadbd568e46fd80d95d8781f225f903f6ba73cd40da61"
+      "bytes": 11184,
+      "sha256": "7e6e48d6f3a90ed5a3d325fbbdb6d85970bbcd370b20bdbef14ce9119b0c914c"
     },
     "changes": {
       "path": "changes.csv",
-      "bytes": 3658,
-      "sha256": "0e59a8b20a578a826aa5c42ff0c4882729c1a6ba141717f81626b4298601aec0"
+      "bytes": 5973,
+      "sha256": "3330398e33e30e23df34989aa3a8aebb088b50739d9cc9b7c13c6ff513816601"
     },
     "record_status": {
       "path": "record_status.csv",
-      "bytes": 890,
-      "sha256": "9895666a62fcc0304c49663333e5a18910438c793f79b370c025bd615a6a7b9f"
+      "bytes": 1020,
+      "sha256": "bfeaa3faaa2d678e31596c541b851629c9809e2733df92dd32b33c19c4b1c987"
     },
     "quality_report_json": {
       "path": "quality_report.json",
@@ -478,8 +581,8 @@
     },
     "quality_report_md": {
       "path": "quality_report.md",
-      "bytes": 2908,
-      "sha256": "49f637c546dd71a61357f888e7fc8c05d41331794ad829605fae4e0eac57d5b2"
+      "bytes": 2907,
+      "sha256": "9deb833b80e2774032b9da45ee367bd70210e487eec304af7f65c4e18831371c"
     },
     "issue_counts": {
       "path": "issue_counts.csv",
@@ -488,8 +591,8 @@
     },
     "rules_json": {
       "path": "rules_applied.json",
-      "bytes": 2893,
-      "sha256": "45290af7352e04ea1d44f71c1eb2ff7ed523bebb279ea34c31f1da9cb015faa7"
+      "bytes": 3073,
+      "sha256": "fe6be824cfec85a71f158374ccfadbf12546087ead9e382c4d499a025691c126"
     },
     "raw_source_copy": {
       "path": "raw_source/raw_table.csv",
@@ -499,8 +602,8 @@
     },
     "run_log": {
       "path": "run.log",
-      "bytes": 939,
-      "sha256": "b625f76dc5e08d7d628485ae8f25daebfe4be23753616e256ff5f6f11edda5ba"
+      "bytes": 938,
+      "sha256": "6752d6420f87bd3e34db7d52b6dba8ad5b9f95f11577046e2ae506af219a2301"
     },
     "result_json": {
       "path": "result.json"
@@ -568,6 +671,14 @@
         ]
       },
       {
+        "id": "SYNC_UNIT",
+        "description": "sync_unit",
+        "count": 11,
+        "actions": [
+          "sync_unit"
+        ]
+      },
+      {
         "id": "TXT-NORM",
         "description": "Trim outer whitespace, normalise Unicode NFC and odd spaces.",
         "count": 1,
@@ -627,7 +738,8 @@
       "normalize_text": 1,
       "parse_number": 2,
       "qc_flag": 1,
-      "repair_encoding": 1
+      "repair_encoding": 1,
+      "sync_unit": 11
     },
     "rule_counts": {
       "CONST": 11,
@@ -637,6 +749,7 @@
       "MISSING": 2,
       "PARSE-NUMBER": 2,
       "QC": 1,
+      "SYNC_UNIT": 11,
       "TXT-NORM": 1
     }
   },
@@ -745,7 +858,7 @@
         "id": "change_log_rows",
         "description": "changes.csv is populated from cell and duplicate decisions",
         "passed": true,
-        "detail": "23 change rows"
+        "detail": "33 change rows"
       },
       {
         "id": "contract_fields",
@@ -777,13 +890,13 @@
   ],
   "provenance": {
     "tool": "science_clean.py",
-    "version": "3.0.0",
+    "version": "4.0.0",
     "command": "python.exe D:\\deepseek 工作区\\scientific-data-cleaning-v2\\scripts\\science_clean.py apply --case D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\case.json --plan D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\plan.json --out D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\output --work D:\\deepseek 工作区\\scientific-data-cleaning-v2\\_example_work",
-    "started_at_utc": "2026-12-18T12:43:01Z",
-    "finished_at_utc": "2026-12-18T12:43:01Z",
+    "started_at_utc": "2026-12-26T11:44:28Z",
+    "finished_at_utc": "2026-12-26T11:44:28Z",
     "python": "3.12.10",
     "platform": "Windows-11-10.0.26200-SP0",
-    "script_sha256": "6dbb54c3a68f7fca4b45109934753bf1860fa000e4acc9cc4db081cb5ea75264",
+    "script_sha256": "ba3dff61879c2bed287ace3dcab47bfe85cd3dbe93473688aec8fcb7748138b9",
     "plan_sha256": null,
     "case_path": "D:\\deepseek 工作区\\scientific-data-cleaning-v2\\examples\\case.json",
     "case_sha256": "fc534020552994d924ca05df24edbd5a05ff891445154fe522599ec1d0d83734"
@@ -810,10 +923,38 @@
   "missing_cells": 3,
   "duplicate_rows_removed": 1,
   "outlier_flag_cells": 2,
+  "summary_detail": {
+    "rows_in": 11,
+    "rows_out": 10,
+    "rows_excluded": 1,
+    "fields": 7,
+    "missing_cells": 3,
+    "invalid_cells": 1,
+    "status_valid_cells": 73,
+    "status_missing_cells": 3,
+    "status_invalid_cells": 1,
+    "status_qc_blank_cells": 0,
+    "qc_flagged_cells": 1,
+    "outlier_flagged_cells": 2,
+    "converted_cells": 1,
+    "mapped_cells": 0,
+    "required_missing_cells": 4,
+    "duplicate_groups": 1,
+    "duplicate_rows_excluded": 1,
+    "exact_duplicate_groups": 0,
+    "incomplete_duplicate_key_records": 0,
+    "anomaly_screening_flagged": 2,
+    "cells_total": 77,
+    "status_sum_ok": true,
+    "selected_fields": 7,
+    "row_filters_excluded": 0,
+    "merged_tables": 0
+  },
   "contract_field_aliases": {
     "cleaned_rows": "summary.rows_out",
     "missing_cells": "summary.missing_cells",
     "duplicate_rows_removed": "summary.rows_excluded",
     "outlier_flag_cells": "summary.outlier_flagged_cells"
-  }
+  },
+  "case_status": "complete"
 }

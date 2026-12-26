@@ -1,8 +1,8 @@
 # Data quality report — SYNTHETIC-001
 
-Status: **completed**  
-Generated: 2026-12-18T12:43:01Z  
-Tool: science_clean.py v3.0.0
+Status: **complete**  
+Generated: 2026-12-26T11:44:28Z  
+Tool: science_clean.py v4.0.0
 
 ## Overview
 - Input rows: 11
@@ -64,7 +64,7 @@ This is a statistical screening only; flagged values were not deleted, capped, o
 - [x] clean_table_rows: file rows=10, expected=10, header_cols=10
 - [x] artifact_files_exist: all present
 - [x] audit_row_count: 77 rows vs expected 77
-- [x] change_log_rows: 23 change rows
+- [x] change_log_rows: 33 change rows
 - [x] contract_fields: none
 - [x] quality_report_files_exist: both present
 - [x] contract_files: cleaned.csv, audit.csv, quality_report.md, result.json

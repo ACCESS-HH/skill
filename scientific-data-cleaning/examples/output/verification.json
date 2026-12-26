@@ -2,7 +2,7 @@
   "schema_version": "science-clean-verification/1",
   "case_id": "SYNTHETIC-001",
   "result_path": "result.json",
-  "result_sha256": "aaef6d9c2d5121fec7fe0cde80381c9d52dc2824deca5e22cbf8875d2ee8a53b",
+  "result_sha256": "aebc5b3616d04f74a70ba409c2b6b42af6fd2289031dc0650e6c91681589133d",
   "passed": true,
   "checks": [
     {
@@ -51,7 +51,7 @@
       "id": "change_log_rows",
       "description": "changes.csv is populated from cell and duplicate decisions",
       "passed": true,
-      "detail": "23 change rows"
+      "detail": "33 change rows"
     },
     {
       "id": "contract_fields",
@@ -72,6 +72,6 @@
       "detail": "cleaned.csv, audit.csv, quality_report.md, result.json"
     }
   ],
-  "checked_at_utc": "2026-12-18T12:43:01Z",
-  "tool_version": "3.0.0"
+  "checked_at_utc": "2026-12-26T11:44:28Z",
+  "tool_version": "4.0.0"
 }

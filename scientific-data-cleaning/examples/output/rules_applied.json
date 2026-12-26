@@ -57,6 +57,14 @@
       ]
     },
     {
+      "id": "SYNC_UNIT",
+      "description": "sync_unit",
+      "count": 11,
+      "actions": [
+        "sync_unit"
+      ]
+    },
+    {
       "id": "TXT-NORM",
       "description": "Trim outer whitespace, normalise Unicode NFC and odd spaces.",
       "count": 1,
@@ -116,7 +124,8 @@
     "normalize_text": 1,
     "parse_number": 2,
     "qc_flag": 1,
-    "repair_encoding": 1
+    "repair_encoding": 1,
+    "sync_unit": 11
   },
   "rule_counts": {
     "CONST": 11,
@@ -126,6 +135,7 @@
     "MISSING": 2,
     "PARSE-NUMBER": 2,
     "QC": 1,
+    "SYNC_UNIT": 11,
     "TXT-NORM": 1
   }
 }

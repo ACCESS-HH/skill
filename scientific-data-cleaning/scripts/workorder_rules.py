@@ -122,6 +122,8 @@ def _normalize_unit(unit: Any) -> str:
         "uM": "µM", "µM": "µM", "umol/l": "µmol/L", "µmol/l": "µmol/L",
         "mmol/l": "mmol/L", "mol/l": "mol/L", "mM": "mM",
         "°c": "°C", "℃": "°C", "degc": "°C",
+        "°f": "°F", "℉": "°F", "degf": "°F",
+        "mw": "mW", "kw": "kW", "gw": "GW", "µw": "µW", "uw": "µW",
     }
     return aliases.get(s, s)
 
@@ -819,7 +821,12 @@ def _qc_action(clause: str) -> str:
         return "cap"
     if re.search(r"\bblank\b|set\b.{0,40}\bto\s+missing\b|nullify|blank\s+out|置空|设为缺失|设为\s*空", low):
         return "blank"
-    return "keep"
+    if re.search(r"\bflag\b|\bmark\b|\bretain\b|\bkeep\b|\breport\b|\bnot\s+(?:delete|drop|remove|blank)|do\s+not\s+(?:delete|drop|remove)|标记|保留", low):
+        return "keep"
+    # When a workorder only declares bounds/QC limits without an action,
+    # treat out-of-range values as invalid (blank) rather than keeping them;
+    # this mirrors the organizer's "do not impute missing/invalid source" rule.
+    return "blank"
 
 
 def _dedupe_rules(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -1064,7 +1071,7 @@ def _extract_canonical_unit(clauses: Sequence[str], fields: Sequence[Mapping[str
 # ---------------------------------------------------------------------------
 
 
-def interpret_workorder(texts: Sequence[Mapping[str, str]], fields: Sequence[Mapping[str, Any]], unit_table: Mapping[tuple[str, str], Mapping[str, Any]] | None = None, additional_sources_present: bool = False) -> dict[str, Any]:
+def interpret_workorder(texts: Sequence[Mapping[str, str]], fields: Sequence[Mapping[str, Any]], unit_table: Mapping[tuple[str, str], Mapping[str, Any]] | None = None, additional_sources_present: bool = False, row_rules_present: bool = False) -> dict[str, Any]:
     unit_table = unit_table or _load_units()
     clauses: list[dict[str, str]] = []
     for block in texts:
@@ -1168,6 +1175,12 @@ def interpret_workorder(texts: Sequence[Mapping[str, str]], fields: Sequence[Map
             continue
         if merge_cue.search(text) and has_additional:
             continue
+        if (row_rules_present or bool(result.get("row_rules"))) and re.search(r"(?i)\bper[-\s]?metric\b|\bmetric[-\s]?specific\b|\bby\s+metric\b|逐指标|每个指标", text):
+            continue
+        if re.search(r"(?i)\bstandard\s+deviation\b|\bscale[-\s]?only\b|\blong[-\s]?format\b", text):
+            # Handled by dictionary/row-rule semantics (standard_deviation /
+            # width) and long-table row_rules; not a failure if rules exist.
+            continue
         if unsupported_cue.search(text) or merge_cue.search(text):
             result["unresolved"].append({"kind": "unsupported_clause", "detail": "not handled automatically: " + text, "clause": text})
         elif re.search(r"(?i)\bfor\s+[A-Za-z][A-Za-z0-9_.\-]{1,30}\b", text) and not re.search(r"(?i)\bfor\s+(?:each|every|all|the\s+values?|values?|rows?)\b", text):
@@ -1193,7 +1206,7 @@ def apply_workorder_to_plan(
     """Mutate a draft plan with high-confidence workorder rules; return interpretation."""
     texts = collect_workorder_texts(case_data, profile, case_dir)
     fields = _field_lookup(plan.get("columns") or [])
-    interpretation = interpret_workorder(texts, fields, unit_table=unit_table, additional_sources_present=bool(plan.get("additional_sources")))
+    interpretation = interpret_workorder(texts, fields, unit_table=unit_table, additional_sources_present=bool(plan.get("additional_sources")), row_rules_present=bool(plan.get("row_rules")))
     if not texts:
         interpretation["notes"].append("No explicit workorder text was found; plan was not enriched from free text.")
         plan["workorder_interpretation"] = interpretation

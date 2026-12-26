@@ -60,13 +60,13 @@ python3 scripts/science_clean.py verify \
 | QC 越界单元（按 `keep` 保留） | 1 |
 | 缺失/无效必需字段单元 | 4 |
 | `verification_passed` | true |
-| `status` | completed |
+| `status` | complete |
 
 > 示例特别覆盖了旧版本曾出错的一个单位换算：**`µg/mL → mg/L` 的 SI 系数是 1，不是 0.001**（1 µg/mL = 1 mg/L）。`references/unit_conversions.csv` 现由基准单位生成并做了断言校验。
 
 产物：`cleaned.csv`（10 行）、`audit.csv`（77 行 = 11×7）、`changes.csv`、`record_status.csv`、`quality_report.md/.json`、`issue_counts.csv`、`rules_applied.json`、`result.json`、`verification.json`、`raw_snapshot.csv`、`raw_source/`、`run.log`。
 
-**对照（同一合成示例，v3 的 `auto` 模式）**：`auto` 现在会读取字典、结构化规则并运行显式工单解释器，自动得到与手工 plan 一致的 11→10 行、7 字段、1 次行内单位换算、3 个缺失、1 个无效、1 个 QC 越界，并补齐 canonical `unit` 列；`workorder_interpretation.unresolved` 为空，因此可为 `completed`。`auto` 的离群阈值使用保守默认（robust_z 3.5），未标出人工 plan 中由 `both/threshold=2.0` 标出的 2 个候选；自动规则不替代人工审查。复跑：
+**对照（同一合成示例，v4 的 `auto` 模式）**：`auto` 现在会读取字典、结构化规则并运行显式工单解释器，自动得到与手工 plan 一致的 11→10 行、7 字段、1 次行内单位换算、3 个缺失、1 个无效、1 个 QC 越界，并补齐 canonical `unit` 列；`workorder_interpretation.unresolved` 为空，因此可为 `complete`。`auto` 的离群阈值使用保守默认（robust_z 3.5），未标出人工 plan 中由 `both/threshold=2.0` 标出的 2 个候选；自动规则不替代人工审查。复跑：
 
 ```bash
 python3 scripts/science_clean.py auto --case examples/case.json --out /tmp/example_auto_out --work /tmp/example_auto_work

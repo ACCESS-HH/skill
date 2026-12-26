@@ -110,7 +110,7 @@ def test_workorder_metric_rules(tmp: Path):
     r = run_engine("auto", "--case", cpath, "--out", out, "--work", work)
     check(r.returncode == 0, "rowrule: auto exit=0")
     res = read_json(out / "result.json")
-    check(res["status"] == "completed", "rowrule: completed with workorder metric rules")
+    check(res["status"] == "complete", "rowrule: completed with workorder metric rules")
     check(res["summary"]["qc_flagged_cells"] == 2, "rowrule: PM10 400 and PM2.5 600 flagged (2)")
     rr = res.get("row_rules") or {}
     check(rr.get("selector") == "metric" and "PM2.5" in (rr.get("rules") or {}), "rowrule: row_rules selector/metric recorded")
@@ -148,7 +148,7 @@ def test_structured_metric_rules(tmp: Path):
     check(res["summary"]["qc_flagged_cells"] == 1, "structured: PM10 converted value above converted bound")
     cleaned = list(csv.DictReader((out / "cleaned.csv").open(encoding="utf-8-sig")))
     vals = {row["metric"]: row["value"] for row in cleaned}
-    check(vals.get("PM2.5") == "0.500" and vals.get("PM10") == "0.400", "structured: values converted per metric")
+    check(vals.get("PM2.5") == "0.5" and vals.get("PM10") == "", "structured: valid metric converted; QC-violating metric blanked by default")
 
 
 def test_xlsx_multisheet_and_contract(tmp: Path):
@@ -195,7 +195,7 @@ def test_xlsx_multisheet_and_contract(tmp: Path):
     r = run_engine("auto", "--case", inp / "case.json", "--out", out, "--work", work)
     check(r.returncode == 0, "xlsx: auto exit=0")
     res = read_json(out / "result.json")
-    check(res["status"] == "completed", "xlsx: completed after combined header + per-field QC")
+    check(res["status"] == "complete", "xlsx: completed after combined header + per-field QC")
     check(res["table"].get("sheet") == "Data", "xlsx: auto-selected data sheet (not Notes)")
     check(res["summary"]["rows_in"] == 3, "xlsx: two header rows combined (3 data rows)")
     names = [f.get("field") for f in res["quality"]["per_field"]]

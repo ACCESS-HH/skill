@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Deterministic scientific tabular-data cleaning and audit engine.
 
 This file is intentionally self-contained and uses only the Python standard
@@ -43,7 +43,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Sequence
 
-VERSION = "3.0.0"
+VERSION = "4.0.0"
 PLAN_SCHEMA = "science-clean-plan/1"
 CASE_PROFILE_SCHEMA = "science-clean-profile/1"
 
@@ -941,10 +941,22 @@ def parse_decimal(
     )
     mi = interval_re.match(s)
     if mi:
+        lo = parse_decimal(mi.group(1), decimal_sep, thousands_sep)
+        hi = parse_decimal(mi.group(2), decimal_sep, thousands_sep)
+        if lo["value"] is not None and hi["value"] is not None:
+            return {
+                "value": None,
+                "flags": ["interval_not_scalar"],
+                "notes": ["two-endpoint interval; preserving both endpoints rather than collapsing to a scalar"],
+                "uncertainty": None,
+                "interval": [lo["value"], hi["value"]],
+                "interval_text": s,
+                "raw_clean": s,
+            }
         return {
             "value": None,
-            "flags": ["interval_not_scalar"],
-            "notes": ["two-endpoint interval; refusing to collapse to a scalar"],
+            "flags": ["interval_not_scalar", "invalid_interval"],
+            "notes": ["two-endpoint interval could not be parsed"],
             "uncertainty": None,
             "raw_clean": s,
         }
@@ -1172,6 +1184,19 @@ _UNIT_CANON: dict[str, str] = {
     "mm³": "mm3",
     "mmhg": "mmHg",
     "mmHg": "mmHg",
+    # v4: temperature Fahrenheit and power units (case-sensitive mW vs MW).
+    "°f": "°F",
+    "℉": "°F",
+    "degc": "°C",
+    "degf": "°F",
+    "deg c": "°C",
+    "deg f": "°F",
+    "mw": "mW",
+    "kw": "kW",
+    "gw": "GW",
+    "µw": "µW",
+    "uw": "µW",
+    "w": "W",
 }
 
 
@@ -1915,14 +1940,17 @@ def _norm_meta_key(key: Any) -> str:
 
 
 _META_ALIASES = {
-    "name": ["name", "column", "column_name", "field", "field_name", "variable", "variable_name", "key", "id", "字段", "列名"],
-    "source": ["source", "source_column", "raw_name", "original", "original_column", "source_fields", "raw_column", "原始列名", "来源列"],
+    "name": ["name", "column", "column_name", "field", "field_name", "variable", "variable_name", "metric", "metric_name", "analyte", "parameter", "key", "id", "字段", "列名", "指标", "指标名称"],
+    "source": ["source", "source_column", "source_col", "source_columns", "raw_name", "original", "original_column", "source_fields", "raw_column", "原始列名", "来源列"],
     "type": ["type", "dtype", "data_type", "value_type", "kind", "datatype", "类型"],
     "role": ["role", "semantic_role", "semantic", "作用"],
     "unit": ["unit", "units", "source_unit", "原始单位", "单位"],
     "target_unit": ["target_unit", "target", "output_unit", "canonical_unit", "normalized_unit", "目标单位"],
+    "unit_col": ["unit_col", "unit_column", "unit_field", "unit_col_name", "unit_source_column", "unit_column_name"],
+    "semantics": ["semantics", "semantic", "quantity_kind", "value_kind", "measurement_kind", "measurement_role", "value_role"],
+    "valid_range": ["valid_range", "range", "qc_range", "physical_range", "acceptable_range", "bounds"],
     "description": ["description", "definition", "meaning", "desc", "comment", "notes", "说明", "定义", "含义"],
-    "missing_codes": ["missing_codes", "missing", "missing_values", "na_values", "missing_tokens", "missing_codes_json", "缺失编码", "缺失值"],
+    "missing_codes": ["missing_codes", "missing", "missing_values", "missing_sentinels", "na_values", "missing_tokens", "missing_codes_json", "缺失编码", "缺失值"],
     "min": ["min", "minimum", "lower", "lower_bound", "min_value", "最小值", "下限"],
     "max": ["max", "maximum", "upper", "upper_bound", "max_value", "最大值", "上限"],
     "allowed": ["allowed", "allowed_values", "enum", "categories", "valid_values", "取值", "允许值"],
@@ -1983,6 +2011,100 @@ def _extract_field_records(obj: Any, depth: int = 0) -> list[dict[str, Any]]:
     return []
 
 
+_TABLE_HEADER_SYNONYMS = {
+    "指标": "metric", "字段": "field", "字段名": "field", "变量": "field", "列名": "field",
+    "名称": "name", "指标名称": "metric_name",
+    "单位": "unit", "原始单位": "from", "来源单位": "from_unit", "目标单位": "target_unit", "规范单位": "target_unit",
+    "最小值": "min", "下限": "min", "最小": "min", "最大值": "max", "上限": "max", "最大": "max",
+    "范围": "range", "有效范围": "range", "允许值": "allowed", "取值": "allowed",
+    "缺失码": "missing", "缺失值": "missing", "缺失编码": "missing_codes",
+    "检出限": "lod", "定量限": "loq", "精度": "precision", "小数位": "precision", "小数位数": "precision",
+    "主键": "key", "必填": "required", "动作": "on_violation", "处理": "on_violation", "越界处理": "on_violation",
+    "类型": "type", "数据类型": "type", "说明": "description", "描述": "description",
+    "换算系数": "factor", "因子": "factor", "偏移": "offset", "来源": "source", "原始列名": "source",
+}
+
+
+def _normalize_table_headers(headers: Sequence[Any]) -> list[str]:
+    out = []
+    for h in headers:
+        raw = normalize_header(h)
+        syn = _TABLE_HEADER_SYNONYMS.get(raw)
+        out.append(syn or raw)
+    return out
+
+
+def _records_from_matrix(matrix: Sequence[Sequence[Any]]) -> list[dict[str, Any]]:
+    rows = [list(r) for r in matrix if any(as_text(c).strip() for c in r)]
+    if not rows:
+        return []
+    # Skip a one-cell title row before the header when present.
+    start = 0
+    if len(rows) >= 2 and sum(1 for c in rows[0] if as_text(c).strip()) <= 1:
+        start = 1
+    headers = _normalize_table_headers(rows[start])
+    data = rows[start + 1 :]
+    width = len(headers)
+    out: list[dict[str, Any]] = []
+    for row in data:
+        vals = [as_text(c) for c in row] + [""] * max(0, width - len(row))
+        rec = {headers[i]: vals[i] for i in range(width) if headers[i]}
+        if any(as_text(v).strip() for v in rec.values()):
+            out.append(rec)
+    return out
+
+
+def _markdown_tables(text: str) -> list[list[list[str]]]:
+    tables: list[list[list[str]]] = []
+    current: list[list[str]] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if "|" not in stripped:
+            if current:
+                tables.append(current)
+                current = []
+            continue
+        cells = [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", stripped.strip("|"))]
+        if all(re.fullmatch(r":?-{2,}:?", c) or c == "" for c in cells):
+            continue
+        current.append(cells)
+    if current:
+        tables.append(current)
+    return [t for t in tables if len(t) >= 2]
+
+
+def _tabular_document_records(path: Path) -> list[dict[str, Any]] | None:
+    """Load a dictionary/rule sheet from CSV/TSV/Markdown/XLSX."""
+    suffix = path.suffix.casefold()
+    if suffix in {".xlsx", ".xlsm"}:
+        try:
+            matrix, _sheet = _read_xlsx(path)
+        except Exception:
+            return None
+        return _records_from_matrix(matrix)
+    if suffix in {".md", ".markdown", ".txt"} and suffix != ".txt":
+        info = read_text_file(path, "auto")
+        tables = _markdown_tables(info["text"])
+        if not tables:
+            return None
+        # Prefer a table whose header looks like a field/metric dictionary.
+        def score(t: list[list[str]]) -> tuple[int, int]:
+            hdr = " ".join(as_text(c).casefold() for c in t[0])
+            fieldish = 1 if re.search(r"field|name|metric|column|variable|指标|字段|变量", hdr) else 0
+            # A rule table may use metric/parameter + min/max/unit.
+            ruleish = sum(1 for w in ("min", "max", "unit", "lod", "range", "qc", "下限", "上限", "单位") if w in hdr)
+            return fieldish + (1 if ruleish >= 2 else 0), len(t)
+        best = max(tables, key=score)
+        return _records_from_matrix(best)
+    if suffix in {".csv", ".tsv", ".tab", ".psv"}:
+        info = read_text_file(path, "auto")
+        text = info["text"]
+        delimiter = "\t" if suffix in {".tsv", ".tab"} else "|" if suffix == ".psv" else detect_delimiter(text)["delimiter"]
+        rows = csv_rows_from_text(text, delimiter)
+        return _records_from_matrix(rows)
+    return None
+
+
 def load_dictionary_spec(spec: Any, plan_dir: Path, case_data: Any, case_path: Path | None) -> list[dict[str, Any]]:
     """Load a field dictionary from a path, a case.json JSON path, or inline JSON."""
     if spec is None:
@@ -2000,15 +2122,13 @@ def load_dictionary_spec(spec: Any, plan_dir: Path, case_data: Any, case_path: P
                 path = next((d / path for d in base_dirs if (d / path).exists()), path)
             if not path.exists():
                 raise CleanError(f"dictionary file not found: {spec}")
-            if path.suffix.casefold() in {".csv", ".tsv", ".txt", ".tab"}:
-                info = read_text_file(path, "auto")
-                delim = "\t" if path.suffix.casefold() in {".tsv", ".tab"} else detect_delimiter(info["text"])["delimiter"]
-                rows = csv_rows_from_text(info["text"], delim)
-                if rows:
-                    headers = [normalize_header(h) for h in rows[0]]
-                    obj = [dict(zip(headers, row + [""] * (len(headers) - len(row)))) for row in rows[1:]]
-                else:
-                    obj = []
+            if path.suffix.casefold() in {".csv", ".tsv", ".txt", ".tab", ".psv", ".md", ".markdown", ".xlsx", ".xlsm"}:
+                loaded_rows = _tabular_document_records(path)
+                if loaded_rows is None:
+                    raise CleanError(
+                        f"could not read dictionary table from {path.name}; convert it to JSON/CSV or fix the table syntax"
+                    )
+                obj = loaded_rows
             elif path.suffix.casefold() == ".json":
                 obj = jload(path)
             elif path.suffix.casefold() in {".yaml", ".yml"}:
@@ -2047,6 +2167,12 @@ def load_dictionary_spec(spec: Any, plan_dir: Path, case_data: Any, case_path: P
     else:
         raise CleanError("dictionary spec must be a path or object")
     records = _extract_field_records(obj)
+    global_missing: Any = None
+    if isinstance(obj, Mapping):
+        for mk in ("missing_sentinels", "missing_tokens", "missing_codes", "na_values", "missing_values"):
+            if obj.get(mk) is not None:
+                global_missing = obj.get(mk)
+                break
     out: list[dict[str, Any]] = []
     for rec in records:
         norm: dict[str, Any] = {}
@@ -2063,7 +2189,27 @@ def load_dictionary_spec(spec: Any, plan_dir: Path, case_data: Any, case_path: P
             norm["name"] = norm["source"]
         if norm.get("name") is not None:
             out.append(norm)
+    if global_missing is not None and out:
+        for norm in out:
+            norm["_global_missing_sentinels"] = global_missing
     return out
+
+
+def _parse_valid_range_bounds(value: Any) -> tuple[Any, Any]:
+    """Parse dictionary valid_range forms into (min, max) strings."""
+    if value is None:
+        return None, None
+    if isinstance(value, Mapping):
+        return value.get("min"), value.get("max")
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        return value[0], value[1]
+    s = normalize_text(value)
+    m = re.search(r"\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]", s)
+    if not m:
+        m = re.search(r"(-?\d+(?:\.\d+)?)\s*(?:–|—|-|~|to|至|到)\s*(-?\d+(?:\.\d+)?)", s, flags=re.I)
+    if m:
+        return m.group(1), m.group(2)
+    return None, None
 
 
 def dictionary_to_field_specs(dict_records: list[dict[str, Any]], table_columns: list[str]) -> list[dict[str, Any]]:
@@ -2112,17 +2258,41 @@ def dictionary_to_field_specs(dict_records: list[dict[str, Any]], table_columns:
         }
         if rec.get("role"):
             spec["role"] = rec["role"]
-        if rec.get("unit") is not None:
-            spec["unit_source"] = as_text(rec["unit"])
-        elif header_unit:
-            spec["unit_source"] = header_unit
-            spec.setdefault("rule_refs", []).append("HEADER-UNIT")
-        if rec.get("target_unit"):
-            spec["unit"] = {"to": as_text(rec["target_unit"])}
+        if rec.get("semantics"):
+            spec["semantics"] = as_text(rec["semantics"]).strip().casefold()
+        unit_col = as_text(rec.get("unit_col") or "").strip()
+        # Resolve unit_col against the actual table column spelling.
+        if unit_col:
+            if unit_col in table_columns:
+                unit_col = unit_col
+            elif normalize_key_text(unit_col, casefold=True) in lookup:
+                unit_col = lookup[normalize_key_text(unit_col, casefold=True)]
+            elif len(loose_lookup.get(loose_key(unit_col), [])) == 1:
+                unit_col = loose_lookup[loose_key(unit_col)][0]
+        if unit_col:
+            # Row-wise unit column: conversion is resolved per row (the row
+            # unit column may be blank/mixed/missing).  Do not set unit_source,
+            # which would pretend the whole column has one fixed source unit.
+            unit_obj: dict[str, Any] = {"from_column": unit_col}
+            if rec.get("target_unit"):
+                unit_obj["to"] = as_text(rec["target_unit"])
+            elif rec.get("unit"):
+                unit_obj["to"] = as_text(rec["unit"])
+            spec["unit"] = unit_obj
             if rec.get("unit"):
-                spec["unit"]["from"] = as_text(rec["unit"])
+                spec.setdefault("rule_refs", []).append("ROW-UNIT-COL")
+        else:
+            if rec.get("unit") is not None:
+                spec["unit_source"] = as_text(rec["unit"])
             elif header_unit:
-                spec["unit"]["from"] = as_text(header_unit)
+                spec["unit_source"] = header_unit
+                spec.setdefault("rule_refs", []).append("HEADER-UNIT")
+            if rec.get("target_unit"):
+                spec["unit"] = {"to": as_text(rec["target_unit"])}
+                if rec.get("unit"):
+                    spec["unit"]["from"] = as_text(rec["unit"])
+                elif header_unit:
+                    spec["unit"]["from"] = as_text(header_unit)
         if rec.get("description"):
             spec["description"] = as_text(rec["description"])
         if rec.get("missing_codes") is not None:
@@ -2136,6 +2306,12 @@ def dictionary_to_field_specs(dict_records: list[dict[str, Any]], table_columns:
             v = rec.get(key)
             if v is not None and as_text(v).strip() != "":
                 qc[key] = v
+        if rec.get("valid_range") is not None:
+            rmin, rmax = _parse_valid_range_bounds(rec.get("valid_range"))
+            if rmin is not None and "min" not in qc:
+                qc["min"] = rmin
+            if rmax is not None and "max" not in qc:
+                qc["max"] = rmax
         if qc:
             spec["qc"] = qc
         if rec.get("key"):
@@ -2403,20 +2579,8 @@ def _load_rule_file(path: Path) -> Any:
             raise CleanError("YAML rule files require PyYAML; convert the rule file to JSON or install PyYAML.") from exc
         info = read_text_file(path, "auto")
         return yaml.safe_load(info["text"])
-    if suffix in {".csv", ".tsv", ".tab", ".psv", ".txt"}:
-        info = read_text_file(path, "auto")
-        text = info["text"]
-        if suffix in {".tsv", ".tab"}:
-            delimiter = "\t"
-        elif suffix == ".psv":
-            delimiter = "|"
-        else:
-            delimiter = detect_delimiter(text)["delimiter"]
-        rows = csv_rows_from_text(text, delimiter)
-        if not rows:
-            return []
-        headers = [normalize_header(h) for h in rows[0]]
-        return [dict(zip(headers, row + [""] * (len(headers) - len(row)))) for row in rows[1:]]
+    if suffix in {".csv", ".tsv", ".tab", ".psv", ".txt", ".md", ".markdown", ".xlsx", ".xlsm"}:
+        return _tabular_document_records(path)
     return None
 
 
@@ -2645,7 +2809,10 @@ def make_auto_field_spec(rows: list[dict[str, str]], column: str, plan: Mapping[
         spec["unit_source"] = header_unit
         spec["role"] = spec.get("role") or "metric"
     if typ in {"number", "integer"}:
-        spec["qc"] = {"on_violation": "keep"}
+        # Default QC policy: an out-of-range physical/QC value is treated as
+        # invalid and blanked (audited), matching typical cleaning workorders.
+        # Explicit on_violation='keep' or workorder "flag/keep" retains it.
+        spec["qc"] = {"on_violation": "blank"}
     return spec
 
 
@@ -2661,7 +2828,7 @@ def normalize_qc_spec(raw: Any) -> dict[str, Any]:
         out["allowed"] = allowed if isinstance(allowed, (list, tuple)) else _split_code_text(allowed)
     if qc.get("required") is not None and as_text(qc.get("required")).strip() != "":
         out["required"] = parse_bool(qc["required"])
-    out["on_violation"] = str(qc.get("on_violation") or qc.get("policy") or "keep")
+    out["on_violation"] = str(qc.get("on_violation") or qc.get("policy") or "blank")
     if qc.get("inclusive") is not None:
         out["inclusive"] = parse_bool(qc["inclusive"], True)
     if qc.get("reason"):
@@ -2784,6 +2951,9 @@ def normalize_field_spec(raw: Any, table_columns: list[str], plan: Mapping[str, 
         "order": spec.get("order"),
         "parse": dict(spec.get("parse") or {}) if isinstance(spec.get("parse"), Mapping) else {},
         "coalesce": as_text(spec.get("coalesce") or "first_nonmissing"),
+        "semantics": as_text(spec.get("semantics") or spec.get("semantic") or "").strip().casefold(),
+        "preserve_intervals": parse_bool(spec.get("preserve_intervals"), True),
+        "preserve_uncertainty_notation": parse_bool(spec.get("preserve_uncertainty_notation"), True),
     }
     # parse settings can be expressed at top level too
     for alias, key in (("decimal_sep", "decimal_sep"), ("thousands_sep", "thousands_sep"), ("embedded_unit", "embedded_unit")):
@@ -2977,6 +3147,9 @@ def _extract_structured_row_rules(
         for k in ("lod", "precision"):
             if meta.get(k) is not None:
                 rule[k] = meta[k]
+        sem = rec.get("semantics") or rec.get("semantic") or rec.get("value_kind")
+        if sem is not None and as_text(sem).strip():
+            rule["semantics"] = as_text(sem).strip().casefold()
         if not (unit_obj or qc_obj or rule.get("lod") is not None or rule.get("precision") is not None):
             return
         old = rules.get(m)
@@ -3015,9 +3188,9 @@ def _extract_structured_row_rules(
         for path, value, hint in _iter_rule_nodes(case_data):
             process_node(value, f"case.json:{path}")
     for value, hint in extra_rule_sources:
-        if isinstance(value, Mapping):
-            # top-level rule file may itself be a metric->rule mapping or have nodes
-            process_node(value, f"rule-file:{hint}")
+        # top-level rule file may itself be a list of records, a metric->rule
+        # mapping, or a wrapper containing rule nodes.
+        process_node(value, f"rule-file:{hint}")
         for path, node, h in _iter_rule_nodes(value):
             process_node(node, f"rule-file:{hint}:{path}")
     for rec in dictionary_records:
@@ -4037,6 +4210,62 @@ def make_draft_plan(case_path: Path, profile: Mapping[str, Any], table_choice: M
         {"id": "OUTLIER-SCREEN", "description": "Robust screening flags potential outliers; it never deletes or winsorises values.", "source": "default"},
         {"id": "RULE-AUTO", "description": "Structured per-metric unit/QC rules discovered in case.json or dictionary were merged into field specs.", "source": "case.json/dictionary"},
     ]
+    # v4.0.0: global missing/sentinel vocabulary from case.json or a dictionary
+    # wrapper (e.g. {"missing_sentinels": ["", "NA", "ND", "<LOD", "-999"]}).
+    # Explicit case/dictionary codes supplement the defaults; they are not
+    # applied to free-text string columns unless the spec enables defaults.
+    global_missing_map: dict[str, str] = {}
+
+    def _collect_missing_value(value: Any) -> None:
+        if value is None:
+            return
+        if isinstance(value, Mapping):
+            for k, v in value.items():
+                key = as_text(k).strip()
+                if key:
+                    global_missing_map[key] = as_text(v) if v is not None else "missing"
+            return
+        if isinstance(value, (list, tuple, set)):
+            for v in value:
+                _collect_missing_value(v)
+            return
+        text = as_text(value)
+        if not text.strip():
+            return
+        dm = default_missing_map()
+        ds = default_sentinel_map()
+        for tok in _split_code_text(text):
+            key = _compat_token(tok)
+            if key in ds:
+                reason = ds[key]
+            elif key in dm:
+                reason = dm[key]
+            elif tok.startswith("<") or tok.startswith("≤"):
+                reason = "below_lod"
+            elif tok.startswith(">"):
+                reason = "above_upper_limit"
+            else:
+                reason = "missing"
+            global_missing_map[tok] = reason
+
+    if isinstance(data, Mapping):
+        for key in ("missing_sentinels", "missing_tokens", "missing_codes", "missing_values", "na_values"):
+            if data.get(key) is not None:
+                _collect_missing_value(data.get(key))
+    for rec in dict_records:
+        if rec.get("_global_missing_sentinels") is not None:
+            _collect_missing_value(rec.get("_global_missing_sentinels"))
+    if global_missing_map:
+        draft.setdefault("missing_tokens", {})
+        if isinstance(draft["missing_tokens"], Mapping):
+            for k, v in global_missing_map.items():
+                draft["missing_tokens"].setdefault(k, v)
+        else:
+            draft["missing_tokens"] = dict(global_missing_map)
+        draft.setdefault("plan_notes", []).append(
+            "Global missing/sentinel vocabulary from case/dictionary applied: "
+            + ", ".join(list(global_missing_map)[:12])
+        )
     # v3.0.0: per-metric rules for long tables (metric/analyte selector +
     # value field).  Structured rules that name a metric value instead of a
     # column are converted to row_rules; explicit workorder row rules below
@@ -4497,7 +4726,7 @@ def _check_qc(
             if compare not in norm_allowed:
                 violation = "not_in_allowed_set"
     if violation is not None:
-        policy = qc.get("on_violation", "keep")
+        policy = qc.get("on_violation", "blank")
         if policy == "blank":
             flags.append(f"qc_violation:{violation}")
             actions.append(_make_action("qc_blank", before=cell.get("cleaned_value", text_value), after="", notes=f"QC violation ({violation}); source value preserved in audit", rule_refs=_refs(spec)))
@@ -4628,6 +4857,8 @@ def _row_rule_overrides(
             eff["lod"] = lod_value
         if rule.get("precision") is not None:
             eff["precision"] = rule.get("precision")
+        if rule.get("semantics") is not None:
+            eff["semantics"] = as_text(rule.get("semantics")).casefold()
         if isinstance(rule.get("parse"), Mapping):
             parse_cfg = dict(base.get("parse") or {})
             parse_cfg.update(rule["parse"])
@@ -4661,12 +4892,16 @@ def _process_typed_cells(
         row_overrides, row_qc = _row_rule_overrides(plan, prow, specs, unit_table)
         qc_use = dict(qc_cache)
         qc_use.update(row_qc)
+        unit_sync_map: dict[str, str] = {}
         for spec in specs:
             # A row/metric-specific override shadows the column-level spec for
             # this row only (unit/qc/lod/precision/parse); the next row and the
             # next outer loop iteration use the original specs.
             spec = row_overrides.get(spec["name"], spec)
             name = spec["name"]
+            spec_unit = spec.get("unit") if isinstance(spec.get("unit"), Mapping) else None
+            if spec_unit and spec_unit.get("from_column") and spec_unit.get("to"):
+                unit_sync_map[as_text(spec_unit["from_column"])] = normalize_unit(spec_unit["to"])
             cell = prow["cells"][name]
             typ = spec["type"]
             qc = spec.get("qc") or {}
@@ -4706,6 +4941,60 @@ def _process_typed_cells(
                 if p.get("uncertainty") is not None:
                     cell["uncertainty"] = str(p["uncertainty"])
                     flags.append("uncertainty_present")
+                if p.get("interval") and parse_bool(spec.get("preserve_intervals"), True):
+                    # Published aggregate tables frequently report ranges such
+                    # as 20–25 or 30 ± 0.6.  Preserve both endpoints (applying
+                    # affine unit conversion to each endpoint) instead of
+                    # silently collapsing/blanking the reported interval.
+                    interval_vals = list(p["interval"])
+                    converted_ends: list[Decimal] = []
+                    interval_info = None
+                    for end in interval_vals:
+                        fake = dict(p)
+                        fake["value"] = end
+                        fake["flags"] = []
+                        after_i, info_i, problem_i = _unit_conversion_for_value(spec, cell, fake, prow, specs, row, unit_table)
+                        if info_i:
+                            interval_info = info_i
+                            if info_i.get("problem") and info_i["problem"] not in flags:
+                                flags.append(info_i["problem"])
+                                cell["unit_problem"] = info_i
+                        end_conv = after_i if after_i is not None else end
+                        if info_i and info_i.get("from") and info_i.get("to"):
+                            try:
+                                end_conv = _normalize_conversion_decimal(
+                                    end_conv,
+                                    parse_factor(info_i.get("factor", "1")),
+                                    parse_factor(info_i.get("offset", "0")),
+                                )
+                            except Exception:
+                                pass
+                        converted_ends.append(end_conv)
+                    lo_conv, hi_conv = converted_ends[0], converted_ends[1]
+                    cleaned_interval = f"{_fmt_decimal(lo_conv)}–{_fmt_decimal(hi_conv)}"
+                    if interval_info and interval_info.get("from") and interval_info.get("to"):
+                        cell["unit_from"] = interval_info["from"]
+                        cell["unit_to"] = interval_info["to"]
+                        cell["factor"] = interval_info.get("factor")
+                    flags[:] = [f for f in flags if f != "interval_not_scalar"]
+                    if "interval_preserved" not in flags:
+                        flags.append("interval_preserved")
+                    cell["interval"] = [str(lo_conv), str(hi_conv)]
+                    cell["interval_text"] = p.get("interval_text") or cell.get("prelim_text")
+                    cell["decimal"] = None
+                    cell["cleaned_value"] = cleaned_interval
+                    cell["status"] = "valid"
+                    cell["reason"] = None
+                    actions.append(
+                        _make_action(
+                            "preserve_interval",
+                            before=cell.get("prelim_text"),
+                            after=cleaned_interval,
+                            notes="two-endpoint interval preserved; endpoints converted with the declared unit rule",
+                            rule_refs=_refs(spec),
+                        )
+                    )
+                    continue
                 if p["value"] is None:
                     # Missing-like numeric expressions that slipped through or
                     # were not declared as missing.
@@ -4733,7 +5022,18 @@ def _process_typed_cells(
                         if info and info.get("from") and info.get("to"):
                             from_u, to_u = info["from"], info["to"]
                             factor = parse_factor(info.get("factor", "1"))
-                            if from_u != to_u or factor != 1 or parse_factor(info.get("offset", "0")) != 0:
+                            offset = parse_factor(info.get("offset", "0"))
+                            sem_low = as_text(spec.get("semantics") or "").casefold()
+                            scale_only = bool(re.search(r"standard.?dev|\bsd\b|std|width|uncertain|deviation|spread|scale.?only", sem_low))
+                            if scale_only and after is not None:
+                                # Affine units: a standard deviation / width is a
+                                # magnitude, so only the scale factor applies.
+                                after = dec_value * factor
+                                if "affine_scale_only" not in flags:
+                                    flags.append("affine_scale_only")
+                            if after is not None:
+                                after = _normalize_conversion_decimal(after, factor, Decimal(0) if scale_only else offset)
+                            if from_u != to_u or factor != 1 or offset != 0:
                                 cell["unit_from"] = from_u
                                 cell["unit_to"] = to_u
                                 cell["factor"] = info.get("factor")
@@ -4742,10 +5042,19 @@ def _process_typed_cells(
                                         "convert_unit",
                                         before=cell.get("prelim_text"),
                                         after=_fmt_decimal(after) if after is not None else None,
-                                        notes=f"{from_u} -> {to_u}; factor={info.get('factor')}; offset={info.get('offset', '0')}; source={info.get('source')}",
+                                        notes=f"{from_u} -> {to_u}; factor={info.get('factor')}; offset={info.get('offset', '0')}; source={info.get('source')}" + ("; scale-only (semantics=standard_deviation/width)" if scale_only else ""),
                                         rule_refs=_refs(spec),
                                     )
                                 )
+                            # Uncertainty in ± notation follows the same affine rule
+                            # (scale only).  Keep its converted value for the audit.
+                            if p.get("uncertainty") is not None:
+                                try:
+                                    unc_dec = Decimal(str(p["uncertainty"]))
+                                    unc_conv = _normalize_conversion_decimal(unc_dec * factor, factor, Decimal(0))
+                                    cell["uncertainty"] = _fmt_decimal(unc_conv)
+                                except Exception:
+                                    cell["uncertainty"] = str(p.get("uncertainty"))
                         if after is not None:
                             dec_value = after
                             if spec.get("unit", {}).get("to"):
@@ -4789,6 +5098,23 @@ def _process_typed_cells(
                                 cleaned = str(int(dec_value))
                         else:
                             cleaned = _fmt_decimal(dec_value)
+                    if (
+                        status == "valid"
+                        and cell.get("uncertainty") is not None
+                        and parse_bool(spec.get("preserve_uncertainty_notation"), True)
+                    ):
+                        # Preserve the reported mean ± SD/uncertainty notation
+                        # while retaining the central numeric value for QC and
+                        # statistics.  The converted uncertainty was stored on
+                        # the cell by the unit-conversion branch above.
+                        try:
+                            unc_dec = Decimal(str(cell["uncertainty"]))
+                            cleaned = f"{_fmt_decimal(dec_value)} ± {_fmt_decimal(unc_dec)}"
+                            cell["uncertainty"] = _fmt_decimal(unc_dec)
+                            if "uncertainty_preserved" not in flags:
+                                flags.append("uncertainty_preserved")
+                        except Exception:
+                            pass
                     if status == "valid" and cleaned != cell["prelim_text"]:
                         actions.append(_make_action("parse_number", before=cell["prelim_text"], after=cleaned, notes=f"type={typ}; Decimal-preserving parse", rule_refs=_refs(spec)))
                 cell["decimal"] = dec_value if status == "valid" else None
@@ -4856,7 +5182,7 @@ def _process_typed_cells(
                 cell["decimal"] = None
                 cell["cleaned_value"] = cleaned
                 cell["status"] = "valid"
-                lo, hi, allowed = qc_cache[name]
+                lo, hi, allowed = qc_use[name]
                 _check_qc(spec, cell, cleaned, None, lo, hi, allowed)
                 continue
             # Generic tail (should only be reached by unexpected branches)
@@ -4865,6 +5191,29 @@ def _process_typed_cells(
             if status in {"missing", "invalid", "qc_violation"} and (spec.get("required") or qc.get("required")):
                 if "required_field_missing" not in flags:
                     flags.append("required_field_missing")
+        # Synchronise a shared per-row unit column to the target unit so the
+        # cleaned table's unit column agrees with the converted values.
+        for unit_col_name, target_unit in unit_sync_map.items():
+            uc = prow["cells"].get(unit_col_name)
+            if uc is None:
+                continue
+            before_u = as_text(uc.get("cleaned_value") or uc.get("prelim_text") or "")
+            uc["cleaned_value"] = target_unit
+            uc["status"] = "valid"
+            uc["decimal"] = None
+            uc["unit_to"] = target_unit
+            uc["flags"] = [f for f in (uc.get("flags") or []) if not str(f).startswith("missing:")]
+            if "unit_synced" not in uc["flags"]:
+                uc["flags"].append("unit_synced")
+            uc.setdefault("actions", []).append(
+                _make_action(
+                    "sync_unit",
+                    before=before_u,
+                    after=target_unit,
+                    notes=f"shared unit column {unit_col_name!r} synced to target unit {target_unit!r}",
+                    rule_refs=["ROW-UNIT-COL"],
+                )
+            )
     # Deduplicate flags so report counters and audit entries agree exactly.
     for prow in prelim:
         for c in prow["cells"].values():
@@ -4875,6 +5224,24 @@ def _process_typed_cells(
             elif c.get("status") == "invalid":
                 c.setdefault("flags", []).append(f"invalid:{c.get('reason') or 'invalid'}")
             c["flags"] = list(dict.fromkeys(c.get("flags") or []))
+
+
+def _normalize_conversion_decimal(dec: Decimal | None, factor: Decimal, offset: Decimal) -> Decimal | None:
+    """Clean floating noise from a unit conversion while preserving exact input."""
+    if dec is None:
+        return None
+    # Identity conversion keeps the source's significant zeros (e.g. 5.20).
+    if factor == 1 and offset == 0:
+        return dec
+    try:
+        with localcontext() as ctx:
+            ctx.prec = 60
+            q = dec.quantize(Decimal("0.000000000000001"))  # 15 decimal places
+            if abs(q - dec) < Decimal("0.000000000000001"):
+                dec = q
+            return Decimal(format(dec.normalize(), "f"))
+    except Exception:
+        return dec
 
 
 def _fmt_decimal(dec: Decimal | None) -> str:
@@ -5166,6 +5533,13 @@ def _outlier_screening(rows_out: list[dict[str, Any]], specs: list[dict[str, Any
     if isinstance(group_by, str):
         group_by = [group_by]
     group_by = [as_text(g) for g in group_by]
+    # Long-format tables mix metrics in one value column; robust screening
+    # must not compare pH with temperature or nitrate.  Group by the metric
+    # selector automatically unless the plan already declared grouping.
+    if not group_by and isinstance(plan.get("row_rules"), Mapping):
+        selector = as_text(plan["row_rules"].get("selector") or "")
+        if selector:
+            group_by = [selector]
     spec_by_name = {s["name"]: s for s in specs}
     results: dict[str, dict[str, Any]] = {}
     total_flags = 0
@@ -5291,6 +5665,198 @@ def _contract_looks_like_file(value: Any) -> bool:
     return bool(re.search(r"\.[A-Za-z0-9]{1,8}$", text)) or "/" in text or "\\" in text
 
 
+def _contract_items(contract: Any) -> list[dict[str, Any]]:
+    """Parse common output_contract shapes into name/file/type items.
+
+    Supports:
+      * list of {"key"/"name": field, "value"/"file"/"path": "file.csv"}
+      * dict of {field: "file.csv"} or {field: {"file": "file.csv", "type": ...}}
+      * JSON-Schema-like {"properties": {...}, "required": [...]}
+      * wrappers such as required_fields / required_files / fields / files /
+        artifacts / file_map / result_fields / deliverable lists
+    """
+    out: list[dict[str, Any]] = []
+    metadata = {
+        "description", "notes", "note", "version", "schema_version", "title",
+        "type", "required", "properties", "additionalproperties", "$schema",
+        "$defs", "definitions", "format", "encoding", "delimiter", "comment",
+        "instructions", "summary_note",
+    }
+    field_wrappers = {
+        "required_fields", "result_fields", "top_level_fields", "fields",
+        "required_keys", "required_json_keys", "required_result_fields",
+        "result_keys", "json_keys", "required_sections",
+    }
+    file_wrappers = {
+        "required_files", "required_outputs", "output_files", "artifacts",
+        "deliverables", "files", "required_artifacts", "output_artifacts",
+        "filenames", "expected_outputs", "outputs", "file_map", "files_map",
+        "artifact_map", "deliverables_map",
+    }
+    wrappers = field_wrappers | file_wrappers
+
+    def first(m: Mapping[str, Any], keys: Sequence[str]) -> Any:
+        for k in keys:
+            if k in m and m.get(k) is not None and not isinstance(m.get(k), (Mapping, list, tuple)):
+                return m.get(k)
+        return None
+
+    def add(name: Any = None, file: Any = None, typ: Any = None, required: Any = None,
+            description: Any = None, raw: Any = None) -> None:
+        nm = as_text(name).strip() if name is not None else ""
+        fl = as_text(file).strip() if file is not None else ""
+        if fl and not _contract_looks_like_file(fl):
+            fl = ""
+        if not nm and not fl:
+            return
+        out.append({
+            "name": nm or None,
+            "file": fl or None,
+            "type": as_text(typ).strip().casefold() if typ is not None and as_text(typ).strip() else None,
+            "required": required,
+            "description": as_text(description) if description is not None else None,
+            "raw": raw,
+        })
+
+    def add_mapping_item(m: Mapping[str, Any], fallback_name: Any = None) -> None:
+        name = first(m, ("key", "name", "field", "id", "item", "artifact_name", "output_name")) or fallback_name
+        raw_val = None
+        file_val = None
+        for k in ("file", "path", "filename", "value", "artifact", "output", "output_file", "file_path"):
+            if k in m and m.get(k) is not None:
+                raw_val = m.get(k)
+                break
+        if isinstance(raw_val, str) and _contract_looks_like_file(raw_val):
+            file_val = raw_val
+        elif isinstance(raw_val, Mapping):
+            f2 = first(raw_val, ("file", "path", "filename", "value"))
+            if isinstance(f2, str) and _contract_looks_like_file(f2):
+                file_val = f2
+        typ = first(m, ("type", "datatype", "data_type", "format"))
+        if not typ and isinstance(raw_val, Mapping):
+            typ = first(raw_val, ("type", "datatype", "data_type"))
+        add(name, file_val, typ, m.get("required"), m.get("description"), m)
+
+    def add_name_or_file(v: Any) -> None:
+        if isinstance(v, str):
+            if _contract_looks_like_file(v):
+                add(file=v, raw=v)
+            else:
+                add(name=v, raw=v)
+        elif isinstance(v, Mapping):
+            add_mapping_item(v)
+
+    def add_wrapper(key: str, value: Any) -> None:
+        low = key.casefold()
+        if isinstance(value, (list, tuple)):
+            for v in value:
+                add_name_or_file(v)
+            return
+        if isinstance(value, Mapping):
+            for k, v in value.items():
+                if _contract_looks_like_file(str(k)):
+                    add(file=str(k), raw={k: v})
+                    continue
+                if isinstance(v, bool):
+                    add(name=k, required=v, raw={k: v})
+                elif isinstance(v, str):
+                    if _contract_looks_like_file(v):
+                        add(name=k, file=v, raw={k: v})
+                    elif low in field_wrappers:
+                        add(name=k, raw={k: v})
+                    else:
+                        add(file=v, raw={k: v}) if _contract_looks_like_file(v) else add(name=k, raw={k: v})
+                elif isinstance(v, Mapping):
+                    add_mapping_item(v, fallback_name=k)
+                elif isinstance(v, (list, tuple)):
+                    add(name=k, typ="array", raw={k: v})
+                else:
+                    add(name=k, raw={k: v})
+            return
+        if isinstance(value, str):
+            add_name_or_file(value)
+
+    if isinstance(contract, (list, tuple)):
+        for item in contract:
+            if isinstance(item, Mapping):
+                add_mapping_item(item)
+            else:
+                add_name_or_file(item)
+    elif isinstance(contract, Mapping):
+        props = contract.get("properties")
+        required_names = {as_text(x) for x in (contract.get("required") or []) if isinstance(x, str)}
+        if isinstance(props, Mapping):
+            for name, spec in props.items():
+                if isinstance(spec, Mapping):
+                    add_mapping_item(spec, fallback_name=name)
+                    if name in required_names:
+                        out[-1]["required"] = True
+                elif isinstance(spec, str) and _contract_looks_like_file(spec):
+                    add(name=name, file=spec, required=name in required_names, raw=spec)
+                else:
+                    add(name=name, required=name in required_names, raw=spec)
+        handled_wrappers = False
+        for nested_key in ("result", "result_json", "result_schema", "schema", "output_contract", "contract"):
+            nested = contract.get(nested_key)
+            if isinstance(nested, (Mapping, list, tuple)):
+                # result.json wrapping / nested contract / schema wrapper
+                out.extend(_contract_items(nested))
+                handled_wrappers = True
+        for key, value in contract.items():
+            low = as_text(key).casefold()
+            if low in wrappers:
+                handled_wrappers = True
+                add_wrapper(key, value)
+            elif low == "file_map" and isinstance(value, Mapping):
+                handled_wrappers = True
+                for name, file in value.items():
+                    if isinstance(file, str) and _contract_looks_like_file(file):
+                        add(name=name, file=file, raw={name: file})
+        req = contract.get("required")
+        if isinstance(req, (list, tuple)):
+            for x in req:
+                if isinstance(x, str):
+                    if _contract_looks_like_file(x):
+                        add(file=x, raw=x)
+                    else:
+                        add(name=x, required=True, raw=x)
+        if not handled_wrappers and not isinstance(props, Mapping):
+            for k, v in contract.items():
+                low = as_text(k).casefold()
+                if low in metadata or low in wrappers:
+                    continue
+                if _contract_looks_like_file(str(k)):
+                    add(file=str(k), raw={k: v})
+                elif isinstance(v, str):
+                    if _contract_looks_like_file(v):
+                        add(name=k, file=v, raw={k: v})
+                    else:
+                        add(name=k, raw={k: v})
+                elif isinstance(v, Mapping):
+                    add_mapping_item(v, fallback_name=k)
+                elif isinstance(v, (list, tuple)):
+                    add(name=k, typ="array", raw={k: v})
+                else:
+                    add(name=k, raw={k: v})
+
+    # Deduplicate; a file-bearing item wins over a bare field name.
+    merged: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    for item in out:
+        key = item["name"] or ("__file__:" + str(item.get("file")))
+        if key not in merged:
+            merged[key] = dict(item)
+            order.append(key)
+        else:
+            old = merged[key]
+            if item.get("file") and not old.get("file"):
+                old["file"] = item["file"]
+            for f in ("type", "required", "description"):
+                if item.get(f) is not None and old.get(f) is None:
+                    old[f] = item[f]
+    return [merged[k] for k in order]
+
+
 def contract_required_files(contract: Any) -> list[str]:
     """Extract file names declared by common output_contract conventions.
 
@@ -5335,6 +5901,14 @@ def contract_required_files(contract: Any) -> list[str]:
         walk(contract)
     # Preserve order, strip, and do not allow an absolute/traversal path.
     out: list[str] = []
+    # Structured item parsing catches list-of-{key,value}, plain mapping and
+    # JSON-schema/file_map shapes that the legacy walker below may miss.
+    for item in _contract_items(contract):
+        name = item.get("file")
+        if name:
+            p = Path(str(name))
+            if not p.is_absolute() and ".." not in p.parts and str(name) not in out:
+                out.append(str(name))
     for name in names:
         name = as_text(name).strip()
         if not name or not _contract_looks_like_file(name):
@@ -5349,7 +5923,7 @@ def contract_required_files(contract: Any) -> list[str]:
 
 def _contract_field_names(contract: Any) -> list[str]:
     """Recursively collect required result field names from an output contract."""
-    names: list[str] = []
+    names: list[str] = [it["name"] for it in _contract_items(contract) if it.get("name")]
 
     def add_names(value: Any) -> None:
         if isinstance(value, str):
@@ -5453,6 +6027,20 @@ def _xlsx_cell_value(value: Any) -> Any:
     return s
 
 
+def _write_jsonl_from_csv(src: Path, dst: Path) -> bool:
+    """Convert a CSV audit/change table to newline-delimited JSON records."""
+    try:
+        with src.open("r", encoding="utf-8-sig", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        ensure_dir(dst.parent)
+        with dst.open("w", encoding="utf-8", newline="\n") as fh:
+            for row in rows:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        return True
+    except Exception:
+        return False
+
+
 def _write_rules_csv_alias(src_json: Path, dst: Path, delimiter: str = ",") -> bool:
     try:
         data = json.loads(src_json.read_text(encoding="utf-8"))
@@ -5548,6 +6136,17 @@ def materialize_contract_file_aliases(
                 source_key = "rules_json"
             elif "audit" in name:
                 source_key = "result_json"
+        elif suffix == ".jsonl":
+            if "audit" in name:
+                source_key = "audit"
+            elif "change" in name or "log" in name:
+                source_key = "changes"
+            elif any(w in name for w in ("clean", "cleaned", "tidy", "processed", "clean_table")):
+                source_key = "clean_table"
+            elif "raw" in name:
+                source_key = "raw_snapshot"
+            elif "rule" in name:
+                source_key = "rules_json"
         elif suffix in {".md", ".markdown", ".txt"}:
             if "quality" in name or "report" in name:
                 source_key = "quality_report_md"
@@ -5580,6 +6179,22 @@ def materialize_contract_file_aliases(
                         pass
             elif src.suffix.casefold() in {".csv", ".tsv", ".psv"}:
                 wrote = _write_xlsx_from_csv(src, dst, dst.stem)
+        elif suffix == ".jsonl":
+            if src.suffix.casefold() in {".csv", ".tsv", ".psv"}:
+                wrote = _write_jsonl_from_csv(src, dst)
+            elif src.suffix.casefold() == ".json":
+                try:
+                    data = json.loads(src.read_text(encoding="utf-8"))
+                    ensure_dir(dst.parent)
+                    with dst.open("w", encoding="utf-8", newline="\n") as fh:
+                        if isinstance(data, list):
+                            for item in data:
+                                fh.write(json.dumps(item, ensure_ascii=False) + "\n")
+                        else:
+                            fh.write(json.dumps(data, ensure_ascii=False) + "\n")
+                    wrote = True
+                except Exception:
+                    wrote = False
         else:
             shutil.copy2(src, dst)
             wrote = True
@@ -5617,11 +6232,54 @@ def _augment_result_from_contract(result: dict[str, Any], case_data: Any, plan: 
     if contract is None:
         return gaps
     result["output_contract"] = contract
+    contract_items = _contract_items(contract)
 
     for name in _contract_field_names(contract):
         if name not in result:
             result[name] = None
             gaps.append(name)
+    # A file-declaring contract item mirrors the file path at the field name,
+    # as common Playground contracts declare {"key": "cleaned_table",
+    # "value": "cleaned_table.csv"}.  Keep the structured object under *_detail
+    # when the field previously held one.
+    detail_for = {
+        "quality_report": "quality_report_detail",
+        "quality_report_json": "quality_report_detail",
+        "quality_report_data": "quality_report_detail",
+        "rules": "rules_detail",
+        "rules_applied": "rules_detail",
+        "rule_table": "rules_detail",
+        "duplicates": "duplicates_detail",
+        "outliers": "outliers_detail",
+        "missing": "missing_detail",
+        "field_issues": "field_issues_detail",
+        "summary": "summary_detail",
+        "change_log": "change_log_detail",
+    }
+    for item in contract_items:
+        name = item.get("name")
+        file = item.get("file")
+        if not name:
+            continue
+        if name in result and isinstance(result.get(name), Mapping) and name in detail_for:
+            result.setdefault(detail_for[name], result[name])
+        if file:
+            result[name] = file
+            result.setdefault("contract_file_items", {})[name] = file
+            result.setdefault("contract_field_aliases", {})[name] = "contract_item_file:" + str(file)
+            # Common companion aliases used by the interface example / docs.
+            if name == "cleaned_table":
+                result.setdefault("cleaned_table_path", file)
+            elif name in {"quality_report", "quality_report_json"}:
+                result.setdefault("quality_report_path", file)
+            elif name in {"rules", "rules_applied"}:
+                result.setdefault("rules_path", file)
+            elif name in {"change_log", "changes"}:
+                result.setdefault("changes_path", file)
+        elif result.get(name) is None:
+            # Leave non-file fields to the semantic alias pass below; do not
+            # overwrite summary/quality objects that are already populated.
+            pass
     # Fill a small set of unambiguous scalar aliases automatically.  Anything
     # domain-specific belongs in plan.result_extra instead of being guessed.
     scalar_aliases = {
@@ -5646,7 +6304,6 @@ def _augment_result_from_contract(result: dict[str, Any], case_data: Any, plan: 
         "outlier_cells": "summary.outlier_flagged_cells",
         "converted_cells": "summary.converted_cells",
         "conversion_count": "summary.converted_cells",
-        "conversions": "summary.converted_cells",
         "unit_conversion_count": "summary.converted_cells",
         "field_count": "summary.fields",
         "fields_count": "summary.fields",
@@ -5687,7 +6344,6 @@ def _augment_result_from_contract(result: dict[str, Any], case_data: Any, plan: 
         "exact_duplicate_count": "summary.exact_duplicate_groups",
         "n_outliers": "summary.outlier_flagged_cells",
         "outlier_count": "summary.outlier_flagged_cells",
-        "outliers": "summary.outlier_flagged_cells",
         "n_converted": "summary.converted_cells",
         "converted_values": "summary.converted_cells",
         "converted_count": "summary.converted_cells",
@@ -5794,6 +6450,31 @@ def _augment_result_from_contract(result: dict[str, Any], case_data: Any, plan: 
         "result_path": "outputs.result_json.path",
         "output_files": "output_files_list",
         "artifacts": "output_files_list",
+        "report": "outputs.quality_report_md.path",
+        "summary_report": "outputs.quality_report_md.path",
+        "quality_report_data": "quality",
+        "quality_report_detail": "quality",
+        "quality_report_obj": "quality",
+        "rules_detail": "rules",
+        "rules_data": "rules",
+        "duplicates_detail": "duplicates",
+        "outliers_detail": "outlier_screening",
+        "outliers": "outlier_screening",
+        "missing": "quality.missing_by_reason",
+        "missing_report": "quality.missing_by_reason",
+        "missing_detail": "quality.missing_by_reason",
+        "field_issues_detail": "quality.per_field",
+        "conversions": "unit_conversions",
+        "conversions_detail": "unit_conversions",
+        "cleaned_records": "cleaned_records",
+        "rows": "cleaned_records",
+        "case_status": "status",
+        "rules_manifest": "outputs.rules_json.path",
+        "rules_manifest_path": "outputs.rules_json.path",
+        "cleaned_tables": "cleaned_tables",
+        "per_metric_quality": "per_metric_quality",
+        "row_counts": "row_counts",
+        "quality_report_data": "quality",
     }
     for name in list(_contract_field_names(contract)):
         if result.get(name) is None and name in scalar_aliases:
@@ -5820,6 +6501,53 @@ def _augment_result_from_contract(result: dict[str, Any], case_data: Any, plan: 
             if value is not None:
                 result[name] = value
                 result.setdefault("contract_field_aliases", {})[name] = alias
+    # Type-aware contract fields without a file: a JSON-schema/interface item
+    # declaring {"type": "object"} (e.g. quality_report) should receive the
+    # structured object, not the path string chosen by a file-style alias.
+    def _contract_structured_value(name: str) -> Any:
+        low = name.casefold()
+        if low in {"quality_report", "quality_report_data", "quality_report_detail", "quality_report_obj", "quality"}:
+            q = result.get("quality_report_detail")
+            if not isinstance(q, Mapping):
+                q = dict(result.get("quality") or {}) if isinstance(result.get("quality"), Mapping) else {}
+                if isinstance(result.get("duplicates"), Mapping):
+                    q.setdefault("duplicate_groups", result["duplicates"].get("groups") or [])
+                    q.setdefault("exact_duplicate_groups", result["duplicates"].get("exact_groups") or [])
+                if isinstance(result.get("outlier_screening"), Mapping):
+                    q.setdefault("outlier_screening", result["outlier_screening"])
+                if isinstance(result.get("table"), Mapping):
+                    q.setdefault("table_issues", result["table"].get("issues") or [])
+            return q or None
+        if low in {"field_issues", "field_issues_detail", "per_field_quality", "quality_by_field"}:
+            q = result.get("quality") or {}
+            return q.get("per_field") if isinstance(q, Mapping) else None
+        if low in {"missing", "missing_report", "missing_detail"}:
+            q = result.get("quality") or {}
+            return (q.get("missing_by_reason_field") or q.get("missing_by_reason")) if isinstance(q, Mapping) else None
+        if low in {"outliers", "outliers_detail", "outlier_screening"}:
+            return result.get("outlier_screening")
+        if low in {"duplicates", "duplicates_detail"}:
+            return result.get("duplicates")
+        if low in {"rules", "rules_detail", "rules_applied", "rule_table"}:
+            return result.get("rules")
+        if low in {"conversions", "conversions_detail", "unit_conversions"}:
+            return result.get("unit_conversions")
+        if low in {"cleaned_records", "rows", "cleaned_rows_data", "data", "cleaned_table", "cleaned_data"}:
+            return result.get("cleaned_records")
+        if low in {"summary", "run_summary", "summary_detail"}:
+            return result.get("summary")
+        return None
+
+    for item in contract_items:
+        name = item.get("name")
+        typ = item.get("type")
+        if not name or item.get("file") or not typ:
+            continue
+        if typ in {"object", "array"}:
+            structured = _contract_structured_value(name)
+            if structured is not None:
+                result[name] = structured
+                result.setdefault("contract_field_aliases", {})[name] = "structured:" + typ
     # result_extra can define values including placeholders into computed data.
     extra = plan.get("result_extra")
     if isinstance(extra, Mapping):
@@ -6717,6 +7445,75 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
             s_obj = a.get("source") if isinstance(a.get("source"), Mapping) else a
             if s_obj.get("path"):
                 source_files.append(s_obj["path"])
+    # Inline cleaned records (up to 2000) for contracts that ask for a JSON
+    # array of cleaned rows rather than a file path.
+    cleaned_records: list[dict[str, Any]] = []
+    for r in rows:
+        if not r.get("included", True):
+            continue
+        rec = {s["name"]: r["cells"][s["name"]].get("cleaned_value", "") for s in specs}
+        cleaned_records.append(rec)
+        if len(cleaned_records) >= 2000:
+            break
+    # Per-metric summary for long tables (preserved alongside the row-level
+    # rules so consumers can audit each metric's counts without re-grouping).
+    per_metric_quality: list[dict[str, Any]] = []
+    rr_cfg = plan.get("row_rules") if isinstance(plan.get("row_rules"), Mapping) else {}
+    selector_name = as_text(rr_cfg.get("selector") or "")
+    if not selector_name:
+        for s in specs:
+            if re.search(r"(?i)\b(metric|analyte|pollutant|parameter|constituent|variable|indicator)\b|分析物|指标|污染物", s["name"]):
+                selector_name = s["name"]
+                break
+    target_name = as_text(rr_cfg.get("default_field") or "")
+    if not target_name:
+        for s in specs:
+            if s.get("type") in {"number", "integer"} and re.search(r"(?i)\b(value|measurement|concentration|result|reading|level)\b|浓度|测定值|结果", s["name"]):
+                target_name = s["name"]
+                break
+    if selector_name and target_name and selector_name in {s["name"] for s in specs} and target_name in {s["name"] for s in specs}:
+        groups: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        rr_rules = rr_cfg.get("rules") if isinstance(rr_cfg.get("rules"), Mapping) else {}
+        for r in rows:
+            if not r.get("included", True):
+                continue
+            sc = r["cells"].get(selector_name) or {}
+            metric = as_text(sc.get("cleaned_value") or sc.get("raw") or "")
+            if not metric:
+                metric = "(missing)"
+            key_cf = normalize_key_text(metric, casefold=True)
+            g = groups.get(key_cf)
+            if g is None:
+                rule = None
+                for rk, rv in rr_rules.items():
+                    if normalize_key_text(rk, casefold=True) == key_cf or normalize_text(rk).casefold() == normalize_text(metric).casefold():
+                        rule = rv if isinstance(rv, Mapping) else None
+                        break
+                unit_val = None
+                if isinstance(rule, Mapping):
+                    ru = rule.get("unit")
+                    unit_val = ru.get("to") if isinstance(ru, Mapping) else (ru if isinstance(ru, str) else None)
+                if unit_val is None:
+                    ts = next((s for s in specs if s["name"] == target_name), {})
+                    tu = ts.get("unit") if isinstance(ts.get("unit"), Mapping) else None
+                    unit_val = tu.get("to") if tu else None
+                g = {"metric": metric, "field": target_name, "unit": normalize_unit(unit_val) if unit_val else None, "rows": 0, "valid": 0, "missing": 0, "invalid": 0, "qc_flagged": 0, "outlier_flagged": 0}
+                groups[key_cf] = g
+            g["rows"] += 1
+            tc = r["cells"].get(target_name) or {}
+            st = tc.get("status")
+            if st == "valid":
+                g["valid"] += 1
+            elif st == "missing":
+                g["missing"] += 1
+            elif st in {"invalid", "qc_violation"}:
+                g["invalid"] += 1
+            cflags = [as_text(x) for x in (tc.get("flags") or [])]
+            if any(x.startswith("qc_violation") for x in cflags):
+                g["qc_flagged"] += 1
+            if any(x.startswith("outlier_screen") for x in cflags):
+                g["outlier_flagged"] += 1
+        per_metric_quality = list(groups.values())
     # Build preliminary result (without checks) so contract/extra placeholders
     # can resolve computed values.
     result: dict[str, Any] = {
@@ -6725,6 +7522,16 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
         "status": "completed",
         "summary": summary,
         "quality": quality,
+        "cleaned_records": cleaned_records,
+        "per_metric_quality": per_metric_quality,
+        "per_metric_summary": per_metric_quality,
+        "row_counts": {
+            "rows_in": summary["rows_in"],
+            "rows_out": summary["rows_out"],
+            "rows_excluded": summary["rows_excluded"],
+            "fields": summary["fields"],
+        },
+        "cleaned_tables": [out_names["clean_table"]],
         "cleaned_columns": field_names,
         "methodology": {
             "approach": "deterministic dictionary/workorder-driven cleaning with per-cell audit and independent verification",
@@ -6845,7 +7652,8 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
     checks.append({"id": "contract_fields", "description": "all contract-required top-level result fields are present and non-null", "passed": not contract_gaps, "detail": "gaps: " + ", ".join(contract_gaps) if contract_gaps else "none"})
     all_passed = all(c.get("passed") for c in checks)
     forced_status = as_text(plan.get("result_status") or "").casefold()
-    result["status"] = forced_status if forced_status in {"partial", "failed"} else ("completed" if all_passed and not contract_gaps else "partial")
+    result["status"] = forced_status if forced_status in {"partial", "failed"} else ("complete" if all_passed and not contract_gaps else "partial")
+    result["case_status"] = result["status"]
     result["verification"] = {
         "passed": all_passed,
         "checks": checks,
@@ -6911,6 +7719,7 @@ def run_apply(plan: Mapping[str, Any], case_path: Path, out_dir: Path, work_dir:
     all_passed = all(c.get("passed") for c in checks)
     if qfiles_missing or missing_contract_files:
         result["status"] = "partial"
+    result["case_status"] = result["status"]
     result["verification"]["passed"] = all_passed
     result["verification"]["checks"] = checks
     result["quality_checks"] = checks

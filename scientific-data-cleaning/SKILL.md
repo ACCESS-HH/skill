@@ -12,7 +12,7 @@ description: >-
 
 # 科研数据清洗与处理
 
-本 Skill 把一个**由数据字典、单位/QC 规则、清洗工单及输出契约描述的真实科研表格任务**，变成一次可复跑、可逐字段核对的清洗运行。核心引擎是本目录下的 `scripts/science_clean.py`（仅使用 Python 标准库；`.xlsx` 需要 openpyxl，YAML 规则文件需要 PyYAML），`scripts/workorder_rules.py` 负责把**显式自由文本工单**保守解释成 plan 规则（单位、去重、QC/LOD、行过滤、输出列、舍入/小数格式等），并逐条记录已应用/未解决项。v3.0.0 支持 long table **按 metric 值的行级 unit/QC/LOD 规则**、xlsx 自动选择数据 sheet 与两行分组表头合并、输出契约 `.xlsx`/`rules.csv` 别名；并保留 v2 的 SQLite 输入、多表 concat/join 对齐、标题/空行/重复表头/脚注布局恢复和更完整的输出契约字段。
+本 Skill 把一个**由数据字典、单位/QC 规则、清洗工单及输出契约描述的真实科研表格任务**，变成一次可复跑、可逐字段核对的清洗运行。核心引擎是本目录下的 `scripts/science_clean.py`（仅使用 Python 标准库；`.xlsx` 需要 openpyxl，YAML 规则文件需要 PyYAML），`scripts/workorder_rules.py` 负责把**显式自由文本工单**保守解释成 plan 规则（单位、去重、QC/LOD、行过滤、输出列、舍入/小数格式等），并逐条记录已应用/未解决项。v4.0.0 支持 output_contract **五种形状**（list-of-key/value、dict-of-specs、plain mapping、JSON Schema、`file_map`+`fields`）与 `.xlsx`/`.jsonl`/`rules_manifest` 文件；字典 `source_col`/`unit_col`/`target_unit`/`valid_range`/`semantics`（仿射安全 SD）/`missing_sentinels`；`per_metric_rules` 长表、`per_metric_quality`；Markdown/XLSX 字典与 QC 表；`±`/区间保留；功率与 °F/°C/K 换算。同时保留 v3 的 long table 行级规则、xlsx 自动 sheet/两行表头与 v2 的 SQLite/多表对齐/版式恢复等能力。
 
 **适用**：科研汇总表/文献转录表/仪器导出表的缺失值与检出限、异常值筛选、重复记录、编码/单位/数字格式转换、逐字段质量报告、原始值/变更审计。  
 **不适用**：替代原始实验、统计建模/显著性检验、凭空填补缺失、推断总体参数、编造数据或来源。
@@ -25,12 +25,12 @@ description: >-
 2. **示例不是数据。** `interface-example*`、`examples/`、`example/` 下的表格是接口示例，不是正式案例数据。`draft-plan`/`auto` 会自动排除它们；除非你明确用 `--table` 选中，否则不得清洗示例来冒充正式结果。`case.json` 自身也不会被当主表。
 3. **数据字典、单位和 QC 规则、清洗工单是最高约束。** 其中明确指定字段语义、缺失码、单位换算、去重键、异常判据和输出字段时，以它为准；没有依据的规则不得写进 plan。
 4. **缺失/无效值绝不插补。** 缺失码与无效数值在清洗表中置空，原因写入 `audit.csv` 和 `_flags`；真值 `0` 不得当缺失。区分 `empty`、`not_recorded`、`not_detected`、`below_lod`、`sentinel_suspect` 等语义。只有字典/规则明确给出 `lod` 时才按检出限判缺失。
-5. **不静默删除或修改。** 统计离群筛选只标记；QC 越界默认保留并标记，只有工单明确要求时才使用 `qc.on_violation: blank` 或 `cap`。去重仅在工单给出真实主键和动作时执行；相似行可能属于不同批次，批次必须进入主键。
+5. **不静默删除或修改。** 统计离群筛选只标记；QC 越界默认视为无效值 `blank` 并保留审计/标记（工单或字典明确 `flag`/`keep` 时保留并标记；`cap` 仅在明确要求时使用）。去重仅在工单给出真实主键和动作时执行；相似行可能属于不同批次，批次必须进入主键。
 6. **原始值与结果并存。** 必须保留 `raw_snapshot.csv`、`audit.csv`、`changes.csv`、`record_status.csv` 和 `result.json`；单位换算要记录原单位、目标单位、系数/偏移；缺失和转换都要能追溯到来源行。
 7. **报告数字与输出同源。** 不要手写一份与引擎结果不一致的摘要。`quality_report.json`、`quality_report.md`、`issue_counts.csv` 与 `result.json.summary` 由同一次运行产生；人工补充的说明必须引用这些数字并放入 `uncertainties`。
 8. **输出契约是硬约束。** 逐项核对 `output_contract` 要求的文件名、字段名和样本标识；需要额外字段时用 `plan.result_extra`；需要额外文件时在重跑 `apply` 前创建并验证。无法满足的契约字段保留为缺口并如实标记 `partial`，不得编造。
 9. **不提交预制答案、不冒充正式案例结果。** 只运行给出的案例输入；示例仅用于接口演示，必须标明为示例。
-10. **结束时诚实报告。** `status` 只能由真实证据支持；有未解决项时保留 `partial`/`failed` 和 `uncertainties`，不要改成 `completed`。
+10. **结束时诚实报告。** `status` 只能由真实证据支持；有未解决项时保留 `partial`/`failed` 和 `uncertainties`，不要改成 `complete`。
 
 ## 文件入口
 
@@ -47,6 +47,7 @@ description: >-
 | `tests/selftest.py` | 离线合成自检（基础能力；可用 `python3 -B tests/selftest.py` 运行；非官方评分证据） |
 | `tests/test_v2_features.py` | v2 功能回归（工单解释、跨表对齐、SQLite、版式恢复；非官方评分证据） |
 | `tests/test_v3_features.py` | v3 功能回归（per-metric 行级规则、xlsx 多 sheet/两行表头、契约别名；非官方评分证据） |
+| `tests/test_v4_features.py` | v4 功能回归（契约五形状、unit_col/仿射/±区间、per_metric_rules、Markdown/XLSX 字典；非官方评分证据） |
 
 ## 快速开始（在官方运行环境中）
 
@@ -55,6 +56,15 @@ SKILL_DIR=/skills/weekly-skill
 WORK=/app/work
 OUT=/app/output
 mkdir -p "$WORK" "$OUT"
+
+# 0) 推荐先跑一次端到端自动路径：读字典/规则/工单/契约，生成 cleaned/audit/quality/result/verification
+#    支持 CSV/TSV/JSON/SQLite/XLSX、Markdown/XLSX 字典与 QC 表、per_metric_rules、unit_col/valid_range/semantics、
+#    output_contract 五种形状（含 file_map/fields）。status=complete 且 unresolved=[] 时即可交付并 verify。
+python3 "$SKILL_DIR/scripts/science_clean.py" auto \
+  --case /input/case.json --out "$OUT" --work "$WORK"
+python3 "$SKILL_DIR/scripts/science_clean.py" verify \
+  --case /input/case.json --result "$OUT/result.json" --out "$WORK/verification_recheck.json"
+# 若 auto 仍有 unresolved / 契约 gap / verification 失败，再走下面的 inspect→draft-plan→apply 人工路径。
 
 # 1) 读取输入并生成 profile；看 EXAMPLE/rule-file/metadata 标记和实际编码/分隔符
 python3 "$SKILL_DIR/scripts/science_clean.py" inspect \
@@ -78,7 +88,7 @@ python3 "$SKILL_DIR/scripts/science_clean.py" verify \
   --case /input/case.json --result "$OUT/result.json" --out "$WORK/verification_recheck.json"
 ```
 
-**预算紧张时**，在确认了实际数据表后可以运行下面的命令保存一份第一版交付：它会排除示例文件，应用可解析的字典/结构化规则和**显式工单解释器**；若工单条款全部被处理且输出契约通过，`status` 可为 `completed`，否则保持 `partial` 并列出 unresolved。**如 `workorder_interpretation.unresolved` 非空，必须补齐后再交付；不要把 `auto` 当成免审路径**：
+**预算紧张时**，在确认了实际数据表后可以运行下面的命令保存一份第一版交付：它会排除示例文件，应用可解析的字典/结构化规则和**显式工单解释器**；若工单条款全部被处理且输出契约通过，`status` 可为 `complete`，否则保持 `partial` 并列出 unresolved。**如 `workorder_interpretation.unresolved` 非空，必须补齐后再交付；不要把 `auto` 当成免审路径**：
 
 ```bash
 python3 "$SKILL_DIR/scripts/science_clean.py" auto \
@@ -112,7 +122,7 @@ python3 "$SKILL_DIR/scripts/science_clean.py" auto \
 
 ### 3. 生成计划并核对自动规则
 
-- `draft-plan` 会读取字典并推断字段类型/单位/QC，给出 `key_candidates`；同时自动吸收结构化 `unit_rules`/`qc_rules`/`limits`/规则文件中的字段级规则（字段带 `RULE-AUTO`），并默认运行 `workorder_rules.py` 解析显式工单（单位、精确/主键去重、QC/LOD、行过滤、输出列、舍入/小数格式、canonical unit）。未支持或无法映射的条款必须进入 `workorder_interpretation.unresolved`；v3 会同时读取结构化 `qc_rules`/`unit_rules` 中按 metric 键控的条目并生成 `row_rules`（long table），xlsx 自动选数据 sheet、自动合并两行分组表头；仍建议人工核对 `row_rules`/`source.sheet`/`source.header_rows` 与 unresolved。值映射/复杂派生/3+ 行表头/多 sheet 纵向合并等请先人工确认后写入 plan。可用 `--no-workorder` 关闭自动解释。
+- `draft-plan` 会读取字典并推断字段类型/单位/QC，给出 `key_candidates`；同时自动吸收结构化 `unit_rules`/`qc_rules`/`limits`/规则文件中的字段级规则（字段带 `RULE-AUTO`），并默认运行 `workorder_rules.py` 解析显式工单（单位、精确/主键去重、QC/LOD、行过滤、输出列、舍入/小数格式、canonical unit）。未支持或无法映射的条款必须进入 `workorder_interpretation.unresolved`；v3/v4 会同时读取 `per_metric_rules`/`qc_rules`/`unit_rules` 中按 metric 键控的条目并生成 `row_rules`（long table）、读取 `unit_col`/`valid_range`/`semantics`/`missing_sentinels`，xlsx 自动选数据 sheet、自动合并两行分组表头，并把五种 output_contract 形状的字段/文件一次补齐；仍建议人工核对 `row_rules`/`source.sheet`/`source.header_rows`/`per_metric_quality` 与 unresolved。值映射/复杂派生/3+ 行表头/多 sheet 纵向合并等请先人工确认后写入 plan。可用 `--no-workorder` 关闭自动解释。
 - 对每个字段核对 `name`、`source`/`source_columns`、`type`、`unit`、`missing_tokens`、`qc`、`lod`、`required`、`rule_refs`。若自动字段与工单冲突，以工单/字典为准并记录依据。
 - 把工单规则编号写进字段的 `rule_refs` 和 `plan.rules`；这是逐字段核对时定位规则的依据。
 - 若 `plan_notes` 提到只看得到示例、规则文件未应用或 source 有疑点，先解决再继续。
@@ -129,13 +139,13 @@ python3 "$SKILL_DIR/scripts/science_clean.py" auto \
 | 按 sample_id+analyte+date（+batch/unit）去重 | `duplicates.enabled=true`，`key` 写真实主键（包含批次等区分字段），`action:"drop"`，`keep:"first"`（或 `last`/`best`） |
 | 只要求报告重复，不得删除 | `duplicates.action:"flag"`，或用 `key_candidates` 先查看分组后再决定 |
 | 异常值/越界值必须保留但标记 | `qc` 给出 min/max/allowed 并可设 `on_violation:"keep"`；`anomalies` 只用 flag-only，不要设删除 |
-| 异常值允许盖帽/置空 | 只有工单明确允许时设 `qc.on_violation:"cap"` 或 `"blank"`；原始值仍在审计中 |
+| 异常值允许盖帽/置空 | QC 越界默认 `blank`（审计保留原值）；若工单要求保留/标记则设 `qc.on_violation:"keep"`；`cap` 仅在明确允许时使用 |
 | 日期/数字格式转换 | `type:"date"`/`"number"`，按需设 `day_first`、`parse.decimal_sep`、`parse.thousands_sep`、`parse.embedded_unit` |
 | 输出文件名/字段有指定 | 改 `plan.outputs` 的文件名；用 `result_extra` 和 `{{...}}` 补 `output_contract` 的顶层字段 |
 | 要求固定列集合 | 设置 `include_unlisted:false`，仅在 `columns` 中列出要求的字段（原始列仍在 `raw_snapshot.csv`） |
 | 要求保留审计/变更 | 保持 `include_provenance_columns` 为 true（默认），不要删除 `audit.csv`/`changes.csv`/`record_status.csv` |
 
-完整字段说明见 `references/plan_schema.md`。**没有明确工单要求时，宁可 flag，不要 drop/blank/impute。**
+完整字段说明见 `references/plan_schema.md`。**没有明确工单要求时：统计离群只 flag 不删除；QC 越界默认 blank 并保留审计；缺失/无效值绝不插补；去重/盖帽仅在明确授权时执行。**
 
 ### 5. 运行与复核
 
@@ -167,10 +177,10 @@ python3 "$SKILL_DIR/scripts/science_clean.py" auto \
 - **主键冲突/缺少区分字段**：键不完整时不要自动删除；`duplicates.allow_missing_in_key=false` 会把不完整键记入 `incomplete_key_records`。
 - **单位无法解析**：保持原数值，记录 `unit_conversion_unresolved`，把人审问题列入 `uncertainties`。
 - **检出限规则**：只有字典/规则明确给出 `lod` 才把低于阈值的数值标为缺失 `below_lod`；原始数值保留在审计。不要把无依据的 LOD 猜成某个整数或 0。
-- **区间值（1.2–1.4）或 ± 不确定度**：不会擅自取中点。数值字段遇到区间会置空并标记 `interval_not_scalar`；± 会保留中心值并标记 `uncertainty_present`，原始文本在 `audit.csv`。如果工单要求拆成上下界，先按工单另行解析，不要在不经说明的情况下把区间压成标量。
+- **区间值（1.2–1.4）或 ± 不确定度**：不会擅自取中点或静默丢精度。v4 默认保留原记法并标记：区间按 `a–b` 输出（单位换算时两端点一起换算），`±` 保留 `central ± uncertainty`（仿射单位下中心/端点平移、SD/宽度/不确定度只缩放）；`audit.csv` 保留原文与端点/不确定度，数值统计仍用中心值。若工单要求拆成独立均值/SD/上下界列，需在 plan/适配器显式声明；不要未经说明压成标量。
 - **小数/千分位歧义**：默认按约定启发式解析并在 flags 中记录 `decimal_separator_assumed`/`thousands_separator_assumed`；工单若规定，必须在 plan 的 `parse` 中显式设置并复核。
 - **额外软件依赖**：CSV/TSV/JSON/SQLite 只需 Python 标准库；xlsx 需要 openpyxl；YAML 规则文件需要 PyYAML。缺失时如实汇报，不编造转换结果。
-- **新版边界**：SQLite 输入默认读取用户表/首个表，可用 `source.table` 指定；多表自动用于工单明确要求合并的场景；xlsx 自动选数据 sheet、合并两行分组表头（3+ 行/多 sheet 纵向合并/旧 `.xls`/百分比单元仍需适配器）；long table 行级 unit/QC/LOD 支持标准 metric+value 命名，非标准命名需手工 `row_rules`；PDF/OCR 抽取仍不在引擎内。遇到边界情况在 plan/`additional_sources`/适配器中显式处理，并在 `workorder_interpretation.unresolved`/`uncertainties` 如实记录。
+- **新版边界**：SQLite 输入默认读取用户表/首个表，可用 `source.table` 指定；多表自动用于工单明确要求合并的场景；xlsx 自动选数据 sheet、合并两行分组表头（3+ 行/多 sheet 纵向合并/旧 `.xls`/百分比单元/数据区合并单元格仍需适配器）；long table 行级 unit/QC/LOD 支持标准 metric+value 命名与 `per_metric_rules`，非标准命名需手工 `row_rules`；`±`/区间默认保留文本而不自动拆列；PDF/OCR 抽取仍不在引擎内。遇到边界情况在 plan/`additional_sources`/适配器中显式处理，并在 `workorder_interpretation.unresolved`/`uncertainties` 如实记录。
 
 ## 工单要求的额外分析（统计量/图表/数据库查询/统计假设）
 
